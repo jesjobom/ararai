@@ -68,9 +68,12 @@ import com.jesjobom.ararai.R
 import com.jesjobom.ararai.widget.managed.ManagedWidgetExecutionStatus
 import com.jesjobom.ararai.widget.managed.ManagedWidgetPolicy
 import com.jesjobom.ararai.widget.managed.ManagedWidgetStatus
+import com.jesjobom.ararai.widget.managed.OfficialWidget
+import com.jesjobom.ararai.widget.managed.RETIRED_LOCAL_DATE_ID
 import com.jesjobom.ararai.widget.managed.WidgetRunDiagnostic
 import com.jesjobom.ararai.widget.managed.WidgetRunOutcome
 import com.jesjobom.ararai.widget.managed.WidgetRunRecord
+import com.jesjobom.ararai.widget.managed.isOfficialWidget
 import com.jesjobom.ararai.widget.managed.usesWeatherTool
 import com.jesjobom.ararai.widget.runtime.WidgetProgramParser
 import com.jesjobom.ararai.widget.runtime.WidgetProgramValidationResult
@@ -222,15 +225,16 @@ private fun WidgetListCard(
     toggling: Boolean,
     toggleFailed: Boolean,
 ) {
+    val title = widgetDisplayName(item.definition.id, item.definition.displayName)
     val toggleLabel = stringResource(
         if (item.definition.enabled) R.string.widgets_disable_named else R.string.widgets_enable_named,
-        item.definition.displayName,
+        title,
     )
     Card(onClick = { onOpenWidget(item.definition.id) }, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    item.definition.displayName,
+                    title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
@@ -242,6 +246,7 @@ private fun WidgetListCard(
                     modifier = Modifier.semantics { contentDescription = toggleLabel },
                 )
             }
+            OfficialWidgetInfo(item.definition.id)
             if (toggling) CircularProgressIndicator()
             if (toggleFailed) Text(stringResource(R.string.widgets_toggle_failed), color = MaterialTheme.colorScheme.error)
             Text(
@@ -264,6 +269,31 @@ private fun WidgetListCard(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+    }
+}
+
+@Composable
+private fun widgetDisplayName(widgetId: String, savedName: String): String = when (OfficialWidget.find(widgetId)) {
+    OfficialWidget.TwoCityWeather -> stringResource(R.string.widget_official_two_city_weather)
+    OfficialWidget.OnThisDay -> stringResource(R.string.widget_official_on_this_day)
+    null -> savedName
+}
+
+@Composable
+private fun OfficialWidgetInfo(widgetId: String, showToolRequirement: Boolean = false) {
+    val official = OfficialWidget.find(widgetId) ?: return
+    Text(stringResource(R.string.widget_official), style = MaterialTheme.typography.labelMedium)
+    val description = when (official) {
+        OfficialWidget.TwoCityWeather -> R.string.widget_official_two_city_weather_description
+        OfficialWidget.OnThisDay -> R.string.widget_official_on_this_day_description
+    }
+    Text(stringResource(description), style = MaterialTheme.typography.bodySmall)
+    if (showToolRequirement) {
+        val requirement = when (official) {
+            OfficialWidget.TwoCityWeather -> R.string.widget_official_weather_tool
+            OfficialWidget.OnThisDay -> R.string.widget_official_wikipedia_tool
+        }
+        Text(stringResource(requirement), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -377,7 +407,9 @@ internal fun ManagedWidgetDetailScreen(
             },
         )
     }
-    ArarAiScaffold(title = state?.definition?.displayName ?: stringResource(R.string.widget_detail_title), onBack = onBack) { modifier ->
+    val title = state?.definition?.let { widgetDisplayName(it.id, it.displayName) }
+        ?: stringResource(R.string.widget_detail_title)
+    ArarAiScaffold(title = title, onBack = onBack) { modifier ->
         Column(
             modifier = modifier
                 .verticalScroll(rememberScrollState())
@@ -396,6 +428,7 @@ internal fun ManagedWidgetDetailScreen(
                         onDuplicate = onDuplicate,
                         onDelete = { confirmDelete = true },
                     )
+                    OfficialWidgetInfo(state.definition.id, showToolRequirement = true)
                     WidgetPresentationSection(state) { uriHandler.openUri(it) }
                     Button(onClick = onRefresh, enabled = !busy && state.definition.enabled) {
                         Icon(Icons.Filled.Refresh, contentDescription = null)
@@ -470,8 +503,10 @@ private fun WidgetScheduleSection(
         } ?: stringResource(R.string.widget_schedule_manual),
         showScheduleHelp = state.definition.periodicIntervalHours != null,
     )
-    OutlinedButton(onClick = { editing = true }, enabled = !busy) {
-        Text(stringResource(R.string.widget_schedule_change))
+    if (state.persisted && !isOfficialWidget(state.definition.id)) {
+        OutlinedButton(onClick = { editing = true }, enabled = !busy) {
+            Text(stringResource(R.string.widget_schedule_change))
+        }
     }
     if (editing) {
         val interval = hours.toLongOrNull()?.takeIf {
@@ -558,7 +593,7 @@ private fun WidgetManagementActions(
     var menuExpanded by remember { mutableStateOf(false) }
     val toggleLabel = stringResource(
         if (state.definition.enabled) R.string.widgets_disable_named else R.string.widgets_enable_named,
-        state.definition.displayName,
+        widgetDisplayName(state.definition.id, state.definition.displayName),
     )
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -567,39 +602,41 @@ private fun WidgetManagementActions(
         )
         Switch(
             checked = state.definition.enabled,
-            enabled = !busy,
+            enabled = !busy && state.definition.id != RETIRED_LOCAL_DATE_ID,
             onCheckedChange = onEnabledChange,
             modifier = Modifier.semantics { contentDescription = toggleLabel },
         )
-        Box {
-            IconButton(onClick = { menuExpanded = true }, enabled = !busy) {
-                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.widget_more_actions))
-            }
-            DropdownMenu(expanded = menuExpanded && !busy, onDismissRequest = { menuExpanded = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.widget_edit)) },
-                    leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
-                    onClick = {
-                        menuExpanded = false
-                        onEdit()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.widget_duplicate)) },
-                    leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                    onClick = {
-                        menuExpanded = false
-                        onDuplicate()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.widget_delete)) },
-                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
-                    onClick = {
-                        menuExpanded = false
-                        onDelete()
-                    },
-                )
+        if (!isOfficialWidget(state.definition.id)) {
+            Box {
+                IconButton(onClick = { menuExpanded = true }, enabled = !busy) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.widget_more_actions))
+                }
+                DropdownMenu(expanded = menuExpanded && !busy, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.widget_edit)) },
+                        leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onEdit()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.widget_duplicate)) },
+                        leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onDuplicate()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.widget_delete)) },
+                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onDelete()
+                        },
+                    )
+                }
             }
         }
     }

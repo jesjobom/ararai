@@ -32,6 +32,7 @@ import com.jesjobom.ararai.R
 import com.jesjobom.ararai.settings.SharedPreferencesApplicationLanguagePreferenceStore
 import com.jesjobom.ararai.widget.managed.ManagedWidgetDefinition
 import com.jesjobom.ararai.widget.managed.ManagedWidgetRepository
+import com.jesjobom.ararai.widget.managed.RETIRED_LOCAL_DATE_ID
 import kotlinx.coroutines.launch
 
 class LauncherWidgetConfigureActivity : ComponentActivity() {
@@ -55,7 +56,9 @@ class LauncherWidgetConfigureActivity : ComponentActivity() {
             var choosing by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
             LaunchedEffect(Unit) {
-                definitions = runCatching { repository.listDefinitions() }.getOrDefault(emptyList())
+                definitions = runCatching {
+                    repository.listDefinitions().filterNot { it.id == RETIRED_LOCAL_DATE_ID }
+                }.getOrDefault(emptyList())
             }
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {

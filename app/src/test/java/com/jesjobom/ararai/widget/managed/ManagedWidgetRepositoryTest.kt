@@ -171,6 +171,31 @@ class ManagedWidgetRepositoryTest {
     }
 
     @Test
+    fun `upgrade replaces the history program without enabling new weather or touching manual widgets`() {
+        val original = repository()
+        val manual = original.createConfirmed(fixture())
+        val historyId = OfficialWidget.OnThisDay.id
+        original.setEnabled(historyId, true)
+        original.writableDatabase.execSQL(
+            "UPDATE managed_widgets SET periodic_interval_hours = 24 WHERE id = ?",
+            arrayOf(historyId),
+        )
+        original.writableDatabase.version = 3
+        original.close()
+
+        val upgraded = repository()
+        val definitions = upgraded.listDefinitions()
+        val history = definitions.single { it.id == historyId }
+
+        assertEquals(manual, definitions.single { it.id == manual.id })
+        assertTrue(history.enabled)
+        assertEquals(1L, history.periodicIntervalHours)
+        assertEquals(2, history.activeRevision)
+        assertEquals(OfficialWidget.OnThisDay.candidate.source, upgraded.activeRevision(historyId)?.source)
+        assertTrue(definitions.none { it.id == OfficialWidget.TwoCityWeather.id })
+    }
+
+    @Test
     fun `version one database migrates additively and preserves every existing record`() {
         createVersionOneDatabase()
 

@@ -87,10 +87,11 @@ class OpenMeteoWeatherTool(
         val dates = daily?.get("time")?.takeIf { it.isJsonArray }?.asJsonArray
         val targetDate = dates?.takeIf { it.size() > dayStart }?.get(dayStart)
             ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
-        val hours = if (period == WeatherPeriod.Today || period == WeatherPeriod.Tomorrow) {
-            data.objectField("hourly")?.recordsForDate(targetDate, HOURLY_FIELDS)
-        } else {
-            null
+        val hourly = data.objectField("hourly")
+        val hours = when (period) {
+            WeatherPeriod.Now -> hourly?.records(listOf(0, 1), HOURLY_FIELDS)
+            WeatherPeriod.Today, WeatherPeriod.Tomorrow -> hourly?.recordsForDate(targetDate, HOURLY_FIELDS)
+            WeatherPeriod.NextSevenDays -> null
         }
         val valid = when (period) {
             WeatherPeriod.Now -> current != null
@@ -204,7 +205,7 @@ class OpenMeteoWeatherTool(
             "precipitation_sum,precipitation_probability_max"
         val hourly = "temperature_2m,precipitation_probability,precipitation,weather_code"
         val fields = when (period) {
-            WeatherPeriod.Now -> "current=$current&forecast_days=1"
+            WeatherPeriod.Now -> "current=$current&hourly=$hourly&forecast_hours=2"
             WeatherPeriod.Today -> "current=$current&daily=$daily&hourly=$hourly&forecast_days=1"
             WeatherPeriod.Tomorrow -> "daily=$daily&hourly=$hourly&forecast_days=2"
             WeatherPeriod.NextSevenDays -> "daily=$daily&forecast_days=7"

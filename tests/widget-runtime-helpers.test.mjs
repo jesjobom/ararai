@@ -331,3 +331,54 @@ test('three-level array paths retain exact provenance for a selected item', () =
   });
   assert.equal(card.child.children[1].sourceField, 'data.history.events.0.link');
 });
+
+const officialSource = readFileSync(
+  new URL('../app/src/main/java/com/jesjobom/ararai/widget/managed/OfficialWidgets.kt', import.meta.url),
+  'utf8',
+);
+
+function officialProgram(name) {
+  const source = officialSource.match(new RegExp('private const val ' + name + ' = """([\\s\\S]*?)"""'))?.[1];
+  assert.ok(source);
+  return vm.runInNewContext(standardLibrary + '\n' + source + `
+    const runtime = __araraiCreateRuntime({
+      localTime: '2026-11-28T23:10:00-05:00', localYear: 2026, localMonth: 11, localDay: 28, language: 'pt', seed: 1
+    });
+    ({plan: () => plan(runtime), render: (outcomes, state) => render(runtime, outcomes, state || {})});
+  `);
+}
+
+test('official history selects an event with its original title and avoids immediately repeating it', () => {
+  const program = officialProgram('HISTORY_SOURCE');
+  assert.deepEqual(JSON.parse(JSON.stringify(program.plan())), [{
+    alias: 'events', toolId: 'wikipedia_on_this_day', contractVersion: 1,
+    arguments: {month: 11, day: 28, language: 'pt'},
+  }]);
+  assert.equal(program.render({events: outcomes.rejected}).text, 'Nenhum evento disponível');
+  const result = {events: {status: 'success', payload: {kind: 'success', events: [
+    {year: 1895, title: 'Primeiro', text: 'Resumo 1', canonicalUrl: 'https://pt.wikipedia.org/wiki/Primeiro'},
+    {year: 1900, title: 'Segundo', text: 'Resumo 2', canonicalUrl: 'https://pt.wikipedia.org/wiki/Segundo'},
+  ]}}};
+  const picked = program.render(result).children;
+  assert.equal(picked[0].text, 'Segundo (1900)');
+  assert.equal(picked[1].text, 'Resumo 2');
+  assert.equal(picked[2].sourceField, 'events.1.canonicalUrl');
+  const next = program.render(result, {previousOfficialTitle: picked[0].text}).children;
+  assert.equal(next[0].text, 'Primeiro (1895)');
+  assert.equal(next[2].sourceField, 'events.0.canonicalUrl');
+});
+
+test('official two-city weather preserves zero probability and partial results across midnight', () => {
+  const program = officialProgram('WEATHER_SOURCE');
+  assert.deepEqual(Array.from(program.plan(), call => call.arguments.location), ['São Paulo, BR', 'New York, New York, US']);
+  const weather = {sao_paulo: {status: 'success', payload: {kind: 'success',
+    current: {time: '2026-11-28T23:45', temperatureC: 24},
+    hours: [
+      {time: '2026-11-28T23:00', precipitationProbabilityPercent: 99},
+      {time: '2026-11-29T00:00', precipitationProbabilityPercent: 0},
+    ],
+  }}, new_york: outcomes.rejected};
+  const [saopaulo, ny] = program.render(weather).child.children;
+  assert.equal(saopaulo.text, 'São Paulo · 24 °C · Chuva: 0%');
+  assert.equal(ny.text, 'Nova York · indisponível');
+});

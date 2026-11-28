@@ -461,6 +461,13 @@
     <string name="widgets_enable_named">Ativar %1$s</string>
     <string name="widgets_disable_named">Desativar %1$s</string>
     <string name="widgets_toggle_failed">Não foi possível alterar o estado deste widget. Tente novamente.</string>
+    <string name="widget_official">Oficial</string>
+    <string name="widget_official_two_city_weather">Clima: São Paulo e Nova York</string>
+    <string name="widget_official_two_city_weather_description">Temperatura atual e chance de chuva na próxima hora nas duas cidades.</string>
+    <string name="widget_official_on_this_day">Hoje na história</string>
+    <string name="widget_official_on_this_day_description">Um evento aleatório da Wikipédia que aconteceu nesta data.</string>
+    <string name="widget_official_weather_tool">Requer o Open-Meteo em Ferramentas de widgets. Consulta apenas São Paulo e Nova York.</string>
+    <string name="widget_official_wikipedia_tool">Requer a Wikipédia em Ferramentas de widgets. Envia dia, mês e idioma.</string>
     <string name="widgets_needs_attention">Requer atenção</string>
     <string name="widgets_ready">Pronto</string>
     <string name="widgets_stale">A última atualização falhou · exibindo conteúdo salvo</string>

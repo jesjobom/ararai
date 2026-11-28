@@ -17,7 +17,7 @@ import java.nio.charset.StandardCharsets
 import java.util.UUID
 
 internal const val MANAGED_WIDGET_DATABASE_NAME = "ararai_widgets.db"
-internal const val MANAGED_WIDGET_DATABASE_VERSION = 3
+internal const val MANAGED_WIDGET_DATABASE_VERSION = 4
 
 internal class ManagedWidgetPersistenceException(message: String) : IllegalStateException(message)
 
@@ -574,14 +574,47 @@ internal class SqliteManagedWidgetRepository(
         oldVersion: Int,
         newVersion: Int,
     ) {
-        if (newVersion == 3 && oldVersion in 1..2) {
-            if (oldVersion == 1) createAuthoringTables(db)
-            db.execSQL("ALTER TABLE widget_program_revisions ADD COLUMN initial_prompt TEXT")
-            return
+        if (newVersion != MANAGED_WIDGET_DATABASE_VERSION || oldVersion !in 1..3) {
+            throw ManagedWidgetPersistenceException(
+                "Unsupported managed-widget database upgrade: $oldVersion to $newVersion",
+            )
         }
-        throw ManagedWidgetPersistenceException(
-            "Unsupported managed-widget database upgrade: $oldVersion to $newVersion",
+        if (oldVersion == 1) createAuthoringTables(db)
+        if (oldVersion < 3) db.execSQL("ALTER TABLE widget_program_revisions ADD COLUMN initial_prompt TEXT")
+        migrateOfficialWidgets(db)
+    }
+
+    private fun migrateOfficialWidgets(db: SQLiteDatabase) {
+        db.execSQL(
+            "UPDATE managed_widgets SET enabled = 0 WHERE id = ?",
+            arrayOf(RETIRED_LOCAL_DATE_ID),
         )
+        val id = OfficialWidget.OnThisDay.id
+        val revision = db.rawQuery(
+            "SELECT active_revision FROM managed_widgets WHERE id = ?",
+            arrayOf(id),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else null } ?: return
+        val next = revision + 1
+        val program = OfficialWidget.OnThisDay.candidate
+        db.insertOrThrow("widget_program_revisions", null, program.revisionValues(id, next, nowMillis()))
+        // Keep the opt-in and run history. Only the obsolete snapshot and execution lease are invalidated.
+        db.execSQL(
+            """
+            UPDATE managed_widgets SET display_name = ?, periodic_interval_hours = ?, active_revision = ?,
+                consent_digest = ?, active_run_id = NULL, active_run_started_at_millis = NULL,
+                last_attempt_at_millis = NULL, last_success_at_millis = NULL, updated_at_millis = ?
+            WHERE id = ?
+            """.trimIndent(),
+            arrayOf<Any?>(
+                program.displayName,
+                program.periodicIntervalHours,
+                next,
+                program.consentDigest,
+                nowMillis(),
+                id,
+            ),
+        )
+        db.delete("widget_presentations", "widget_id = ?", arrayOf(id))
     }
 
     @Synchronized
@@ -614,23 +647,35 @@ internal class SqliteManagedWidgetRepository(
 
     @Synchronized
     override fun createConfirmed(candidate: ConfirmedWidgetRevision): ManagedWidgetDefinition {
-        require(listDefinitions().size < ManagedWidgetPolicy.MAX_WIDGETS) { "Managed widget limit reached" }
-        val id = newId()
-        require(WIDGET_ID_PATTERN.matches(id)) { "Invalid managed widget id" }
-        val now = nowMillis()
-        writableDatabase.inTransaction {
-            insertOrThrow(
-                "managed_widgets",
-                null,
-                candidate.definitionValues(id, revision = 1, createdAtMillis = now),
-            )
-            insertOrThrow(
-                "widget_program_revisions",
-                null,
-                candidate.revisionValues(id, revision = 1, createdAtMillis = now),
-            )
-        }
+        requireManualWidgetCapacity()
+        val id = newManualWidgetId()
+        writableDatabase.inTransaction { insertWidget(id, candidate) }
         return definition(id)
+    }
+
+    private fun requireManualWidgetCapacity() {
+        require(listDefinitions().count { !isOfficialWidget(it.id) } < ManagedWidgetPolicy.MAX_WIDGETS) {
+            "Managed widget limit reached"
+        }
+    }
+
+    private fun newManualWidgetId(): String = newId().also {
+        requireValidWidgetId(it)
+        require(!isOfficialWidget(it)) { "Reserved official widget ID" }
+    }
+
+    private fun SQLiteDatabase.insertWidget(id: String, candidate: ConfirmedWidgetRevision) {
+        val now = nowMillis()
+        insertOrThrow(
+            "managed_widgets",
+            null,
+            candidate.definitionValues(id, revision = 1, createdAtMillis = now),
+        )
+        insertOrThrow(
+            "widget_program_revisions",
+            null,
+            candidate.revisionValues(id, revision = 1, createdAtMillis = now),
+        )
     }
 
     @Synchronized
@@ -638,6 +683,7 @@ internal class SqliteManagedWidgetRepository(
         widgetId: String,
         candidate: ConfirmedWidgetRevision,
     ): ManagedWidgetDefinition {
+        require(!isOfficialWidget(widgetId)) { "Cannot edit an official widget" }
         val current = definition(widgetId)
         val revisions = listRevisions(widgetId)
         val nextRevision = (revisions.maxOfOrNull(WidgetProgramRevision::revision) ?: 0) + 1
@@ -1002,17 +1048,30 @@ internal class SqliteManagedWidgetRepository(
         enabled: Boolean,
     ): ManagedWidgetDefinition {
         requireValidWidgetId(widgetId)
-        val updated = writableDatabase.update(
-            "managed_widgets",
-            ContentValues().apply {
-                put("enabled", if (enabled) 1 else 0)
-                put("updated_at_millis", nowMillis())
-            },
-            "id = ?",
-            arrayOf(widgetId),
-        )
-        if (updated != 1) throw NoSuchElementException("Managed widget does not exist: $widgetId")
-        return definition(widgetId)
+        require(!enabled || widgetId != RETIRED_LOCAL_DATE_ID) { "Cannot enable a retired official widget" }
+        val official = OfficialWidget.find(widgetId)
+        return writableDatabase.inTransaction {
+            val updated = update(
+                "managed_widgets",
+                ContentValues().apply {
+                    put("enabled", if (enabled) 1 else 0)
+                    put("updated_at_millis", nowMillis())
+                },
+                "id = ?",
+                arrayOf(widgetId),
+            )
+            if (updated == 1) {
+                definition(widgetId)
+            } else {
+                if (official == null) throw NoSuchElementException("Managed widget does not exist: $widgetId")
+                if (enabled) {
+                    insertWidget(widgetId, official.candidate)
+                    definition(widgetId)
+                } else {
+                    official.previewDefinition()
+                }
+            }
+        }
     }
 
     @Synchronized
@@ -1024,6 +1083,7 @@ internal class SqliteManagedWidgetRepository(
         consentDigest: String,
     ): ManagedWidgetDefinition {
         requireValidWidgetId(widgetId)
+        require(!isOfficialWidget(widgetId)) { "Official widgets use a fixed schedule" }
         require(intervalHours == null || intervalHours in ManagedWidgetPolicy.CONFIGURABLE_PERIODIC_INTERVAL_HOURS)
         require(SHA_256_PATTERN.matches(expectedConsentDigest) && SHA_256_PATTERN.matches(consentDigest))
         val updated = writableDatabase.update(
@@ -1047,6 +1107,7 @@ internal class SqliteManagedWidgetRepository(
     @Synchronized
     override fun delete(widgetId: String) {
         requireValidWidgetId(widgetId)
+        require(!isOfficialWidget(widgetId)) { "Cannot delete an official widget" }
         writableDatabase.inTransaction {
             delete("managed_widgets", "id = ?", arrayOf(widgetId))
         }
@@ -1054,6 +1115,7 @@ internal class SqliteManagedWidgetRepository(
 
     @Synchronized
     override fun createAuthoringSession(request: NewWidgetAuthoringSession): WidgetAuthoringSessionSnapshot {
+        require(request.targetWidgetId?.let(::isOfficialWidget) != true) { "Cannot edit an official widget" }
         activeAuthoringSession()?.let {
             throw ManagedWidgetPersistenceException("A widget authoring session is already active")
         }
@@ -1490,14 +1552,15 @@ internal class SqliteManagedWidgetRepository(
     ): WidgetAuthoringFinalizationTarget {
         val targetWidgetId = snapshot.session.targetWidgetId
         if (targetWidgetId == null) {
-            require(listDefinitions().size < ManagedWidgetPolicy.MAX_WIDGETS) { "Managed widget limit reached" }
+            requireManualWidgetCapacity()
             return WidgetAuthoringFinalizationTarget(
-                widgetId = newId().also(::requireValidWidgetId),
+                widgetId = newManualWidgetId(),
                 nextRevision = 1,
                 createdAtMillis = now,
                 expectedActiveRevision = null,
             )
         }
+        require(!isOfficialWidget(targetWidgetId)) { "Cannot edit an official widget" }
         val current = definition(targetWidgetId)
         return WidgetAuthoringFinalizationTarget(
             widgetId = targetWidgetId,

@@ -414,7 +414,7 @@ internal fun UntrustedWidgetProposal.manifestJson(): String = StrictJson.canonic
     },
 )
 
-private fun UntrustedWidgetProposal.summary(calls: List<PlannedWidgetToolCall>) = WidgetDraftSummary(
+internal fun UntrustedWidgetProposal.summary(calls: List<PlannedWidgetToolCall>) = WidgetDraftSummary(
     displayName = displayName,
     enabledIntent = enabled,
     periodicIntervalHours = periodicIntervalHours,

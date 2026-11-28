@@ -14,6 +14,8 @@ import com.jesjobom.ararai.widget.managed.ManagedWidgetApplicationServices
 import com.jesjobom.ararai.widget.managed.ManagedWidgetAuthoringPipeline
 import com.jesjobom.ararai.widget.managed.ManagedWidgetDefinition
 import com.jesjobom.ararai.widget.managed.ManagedWidgetExecutionStatus
+import com.jesjobom.ararai.widget.managed.OfficialWidget
+import com.jesjobom.ararai.widget.managed.RETIRED_LOCAL_DATE_ID
 import com.jesjobom.ararai.widget.managed.ValidatedWidgetDraft
 import com.jesjobom.ararai.widget.managed.WidgetAuthoringAttemptFailure
 import com.jesjobom.ararai.widget.managed.WidgetAuthoringContextBuilder
@@ -39,6 +41,7 @@ import com.jesjobom.ararai.widget.managed.WidgetToolCallingDiagnosticRunner
 import com.jesjobom.ararai.widget.managed.consentDigest
 import com.jesjobom.ararai.widget.managed.diffWidgetDraft
 import com.jesjobom.ararai.widget.managed.forAuthoringCharacterization
+import com.jesjobom.ararai.widget.managed.isOfficialWidget
 import com.jesjobom.ararai.widget.runtime.QuickJsWidgetJavaScriptEngine
 import com.jesjobom.ararai.widget.runtime.WidgetJavaScriptEngine
 import com.jesjobom.ararai.widget.runtime.WidgetPresentationCodec
@@ -67,6 +70,7 @@ internal data class ManagedWidgetDetailUiState(
     val presentation: WidgetPresentationNode?,
     val presentationCompletedAtMillis: Long?,
     val presentationInvalid: Boolean,
+    val persisted: Boolean = true,
 ) {
     val latestRun: WidgetRunRecord?
         get() = runs.firstOrNull()
@@ -123,12 +127,38 @@ internal class ManagedWidgetsController(
 
     private val confirmations = WidgetDraftConfirmationService(services.schedules)
 
-    suspend fun loadList(): List<ManagedWidgetListItemUiState> = services.repository.listDefinitions().map { definition ->
-        ManagedWidgetListItemUiState(definition, services.repository.listRuns(definition.id).firstOrNull())
+    suspend fun loadList(): List<ManagedWidgetListItemUiState> {
+        val definitions = services.repository.listDefinitions()
+        val catalogIds = OfficialWidget.entries.mapTo(mutableSetOf()) { it.id }
+        val (activated, existing) = definitions.filterNot { it.id == RETIRED_LOCAL_DATE_ID }
+            .partition { it.id in catalogIds }
+        val byId = activated.associateBy { it.id }
+        val savedItems = existing.map { definition ->
+            ManagedWidgetListItemUiState(definition, services.repository.listRuns(definition.id).firstOrNull())
+        }
+        return savedItems + OfficialWidget.entries.map { entry ->
+            val definition = byId[entry.id]
+            ManagedWidgetListItemUiState(
+                definition ?: entry.previewDefinition(),
+                definition?.let { services.repository.listRuns(it.id).firstOrNull() },
+            )
+        }
     }
 
     suspend fun loadDetail(widgetId: String): ManagedWidgetDetailUiState? {
-        val definition = services.repository.listDefinitions().firstOrNull { it.id == widgetId } ?: return null
+        val definition = services.repository.listDefinitions().firstOrNull { it.id == widgetId }
+            ?: return OfficialWidget.find(widgetId)?.let { entry ->
+                ManagedWidgetDetailUiState(
+                    definition = entry.previewDefinition(),
+                    revision = entry.previewRevision(),
+                    revisions = emptyList(),
+                    runs = emptyList(),
+                    presentation = null,
+                    presentationCompletedAtMillis = null,
+                    presentationInvalid = false,
+                    persisted = false,
+                )
+            }
         val revision = services.repository.activeRevision(widgetId) ?: return null
         val revisions = services.repository.listRevisions(widgetId)
         val runs = services.repository.listRuns(widgetId)
@@ -170,6 +200,7 @@ internal class ManagedWidgetsController(
     suspend fun delete(widgetId: String) = services.schedules.delete(widgetId)
 
     suspend fun duplicate(widgetId: String): ManagedWidgetDefinition? {
+        if (isOfficialWidget(widgetId)) return null
         val definition = services.repository.listDefinitions().firstOrNull { it.id == widgetId } ?: return null
         val revision = services.repository.activeRevision(widgetId) ?: return null
         val parsed = WidgetProgramParser.parse(revision.manifestJson, revision.source)
@@ -348,6 +379,7 @@ internal class ManagedWidgetsController(
     fun declineDraft() = authoring.clear()
 
     private suspend fun loadExisting(widgetId: String): Pair<ManagedWidgetDefinition, WidgetProgramRevision>? {
+        if (isOfficialWidget(widgetId)) return null
         val definition = services.repository.listDefinitions().firstOrNull { it.id == widgetId } ?: return null
         val revision = services.repository.activeRevision(widgetId) ?: return null
         return definition to revision

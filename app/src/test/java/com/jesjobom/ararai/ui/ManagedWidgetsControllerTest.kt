@@ -21,6 +21,7 @@ import com.jesjobom.ararai.widget.managed.ManagedWidgetProgramExecutor
 import com.jesjobom.ararai.widget.managed.ManagedWidgetProgramResult
 import com.jesjobom.ararai.widget.managed.ManagedWidgetScheduleController
 import com.jesjobom.ararai.widget.managed.ManagedWidgetScheduler
+import com.jesjobom.ararai.widget.managed.OfficialWidget
 import com.jesjobom.ararai.widget.managed.SqliteManagedWidgetRepository
 import com.jesjobom.ararai.widget.managed.WidgetPresentationCache
 import com.jesjobom.ararai.widget.managed.WidgetProgramRevision
@@ -42,6 +43,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -119,6 +121,67 @@ class ManagedWidgetsControllerTest {
         assertEquals(WidgetPresentationNode.Text("Second result", "neutral"), detail?.presentation)
         assertEquals(first.id, controller.loadList().first().definition.id)
         assertNull(controller.loadDetail("deleted-widget"))
+    }
+
+    @Test
+    fun `official previews are off and leave saved widgets and their cache alone`() = runTest {
+        val official = OfficialWidget.TwoCityWeather
+        val existing = repository.createConfirmed(candidate(official.candidate.displayName, enabled = true))
+        val cache = WidgetPresentationCache(
+            widgetId = existing.id,
+            revision = 1,
+            presentationJson = """{"type":"text","text":"Existing result","tone":"neutral"}""",
+            completedAtMillis = 1_500,
+        )
+        repository.replacePresentation(cache)
+
+        val items = controller.loadList()
+
+        assertEquals(listOf(existing.id) + OfficialWidget.entries.map { it.id }, items.map { it.definition.id })
+        assertTrue(items.drop(1).none { it.definition.enabled })
+        assertFalse(controller.loadDetail(official.id)!!.persisted)
+        assertEquals(listOf(existing), repository.listDefinitions())
+        assertEquals(cache, repository.cachedPresentation(existing.id))
+        assertTrue(scheduler.scheduled.isEmpty())
+        assertTrue(scheduler.cancelled.isEmpty())
+    }
+
+    @Test
+    fun `official toggles reuse the original revision and preserve the hourly schedule`() = runTest {
+        val widgetId = OfficialWidget.TwoCityWeather.id
+        val first = controller.setEnabled(widgetId, true)
+        assertTrue(first.enabled)
+        assertEquals(first, scheduler.scheduled.single())
+        assertEquals(ManagedWidgetExecutionStatus.Completed, controller.refresh(widgetId))
+        val revision = repository.activeRevision(widgetId)
+        val cache = repository.cachedPresentation(widgetId)
+
+        assertFalse(controller.setEnabled(widgetId, false).enabled)
+        assertTrue(widgetId in scheduler.cancelled)
+        assertTrue(controller.setEnabled(widgetId, true).enabled)
+
+        val detail = controller.loadDetail(widgetId)!!
+        assertTrue(detail.persisted)
+        assertEquals(1L, detail.definition.periodicIntervalHours)
+        assertEquals(listOf(revision), detail.revisions)
+        assertEquals(cache, repository.cachedPresentation(widgetId))
+        assertEquals(1, controller.loadList().count { it.definition.id == widgetId })
+        assertFalse(controller.loadList().single { it.definition.id == OfficialWidget.OnThisDay.id }.definition.enabled)
+    }
+
+    @Test
+    fun `repository rejects editing and deleting persisted official widgets`() = runTest {
+        val official = OfficialWidget.OnThisDay
+        val definition = store.setEnabled(official.id, true)
+        val revision = store.activeRevision(official.id)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            store.replaceActiveRevision(official.id, candidate("Changed"))
+        }
+        assertThrows(IllegalArgumentException::class.java) { store.delete(official.id) }
+
+        assertEquals(listOf(definition), repository.listDefinitions())
+        assertEquals(revision, repository.activeRevision(official.id))
     }
 
     @Test

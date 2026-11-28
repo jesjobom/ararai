@@ -358,6 +358,7 @@ internal class WidgetAuthoringWorkflowCoordinator(
     }
 
     private suspend fun existingTarget(widgetId: String): Pair<ManagedWidgetDefinition, WidgetProgramRevision>? {
+        if (isOfficialWidget(widgetId)) return null
         val definition = widgetRepository.listDefinitions().firstOrNull { it.id == widgetId } ?: return null
         val revision = widgetRepository.activeRevision(widgetId) ?: return null
         return definition to revision

@@ -85,7 +85,10 @@ inference remains device-, driver-, model-, and workload-dependent.
   launcher instances may display a fixed projection of validated cached results,
   including a scrollable list of individual validated links; launcher rendering
   never executes model-authored code. A model
-  runs only during a user-started foreground authoring workflow; refreshes execute
+  runs only during a user-started foreground authoring workflow. Official Today in
+  History and São Paulo/New York weather widgets come bundled in the same list,
+  off until activated, without altering existing manual widgets on upgrade.
+  Their bundled programs are read-only and refresh hourly. Refreshes execute
   the confirmed program without model inference. Eligibility is declared through
   `widget_authoring_pipeline_v1` for Gemma 4 E4B in the checked-in catalog;
   physical-device inference and full workflow behavior still require validation.

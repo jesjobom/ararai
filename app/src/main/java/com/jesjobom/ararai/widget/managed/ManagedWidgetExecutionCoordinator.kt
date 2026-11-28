@@ -8,6 +8,7 @@ import com.jesjobom.ararai.widget.runtime.StrictJson
 import com.jesjobom.ararai.widget.runtime.WidgetExecutionGrant
 import com.jesjobom.ararai.widget.runtime.WidgetExecutionResult
 import com.jesjobom.ararai.widget.runtime.WidgetPresentationCodec
+import com.jesjobom.ararai.widget.runtime.WidgetPresentationNode
 import com.jesjobom.ararai.widget.runtime.WidgetProgram
 import com.jesjobom.ararai.widget.runtime.WidgetProgramCapabilities
 import com.jesjobom.ararai.widget.runtime.WidgetProgramParser
@@ -20,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
+import kotlin.random.Random
 
 internal data class ManagedWidgetProgramResult(
     val execution: WidgetExecutionResult,
@@ -113,10 +115,15 @@ internal class ManagedWidgetExecutionCoordinator(
         lease: ManagedWidgetRunLease,
         program: WidgetProgram,
     ): ManagedWidgetExecutionStatus {
-        val stateJson = ManagedWidgetOwnedStateEncoder.encode(repository.listObservations(lease.widgetId))
+        val isHistory = lease.widgetId == OfficialWidget.OnThisDay.id
+        val previousTitle = if (isHistory) previousOfficialTitle(lease.widgetId) else null
+        val observations = repository.listObservations(lease.widgetId)
+        val stateJson = ManagedWidgetOwnedStateEncoder.encode(observations, previousTitle)
         val effectiveGrant = program.manifest.capabilities.toEffectiveGrant()
         val result = try {
-            executor.execute(program, effectiveGrant, contextProvider(), stateJson)
+            val context = contextProvider()
+            val runContext = if (isHistory) context.copy(seed = Random.nextInt(Int.MAX_VALUE).toLong()) else context
+            executor.execute(program, effectiveGrant, runContext, stateJson)
         } catch (_: RuntimeException) {
             null
         }
@@ -132,6 +139,13 @@ internal class ManagedWidgetExecutionCoordinator(
         } else {
             commitExecution(lease, result)
         }
+    }
+
+    private suspend fun previousOfficialTitle(widgetId: String): String? {
+        val cache = repository.cachedPresentation(widgetId) ?: return null
+        val presentation = runCatching { WidgetPresentationCodec.decodeCached(cache.presentationJson) }
+            .getOrNull() as? WidgetPresentationNode.Column
+        return (presentation?.children?.firstOrNull() as? WidgetPresentationNode.Value)?.text
     }
 
     private suspend fun commitExecution(
@@ -219,7 +233,7 @@ internal class ManagedWidgetExecutionCoordinator(
 }
 
 internal object ManagedWidgetOwnedStateEncoder {
-    fun encode(observations: List<WidgetObservation>): String {
+    fun encode(observations: List<WidgetObservation>, previousOfficialTitle: String? = null): String {
         val selected = JsonArray()
         for (observation in observations.take(MAX_PROJECTED_OBSERVATIONS)) {
             selected.add(observation.toJson())
@@ -229,7 +243,11 @@ internal object ManagedWidgetOwnedStateEncoder {
                 break
             }
         }
-        return StrictJson.canonical(root(selected))
+        return StrictJson.canonical(
+            root(selected).apply {
+                previousOfficialTitle?.let { addProperty("previousOfficialTitle", it) }
+            },
+        )
     }
 
     private fun root(observations: JsonArray) = JsonObject().apply { add("observations", observations) }

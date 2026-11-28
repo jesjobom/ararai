@@ -461,6 +461,13 @@
     <string name="widgets_enable_named">Enable %1$s</string>
     <string name="widgets_disable_named">Disable %1$s</string>
     <string name="widgets_toggle_failed">Could not change this widget’s status. Try again.</string>
+    <string name="widget_official">Official</string>
+    <string name="widget_official_two_city_weather">Weather: São Paulo and New York</string>
+    <string name="widget_official_two_city_weather_description">Current temperature and chance of rain in the next hour in both cities.</string>
+    <string name="widget_official_on_this_day">Today in history</string>
+    <string name="widget_official_on_this_day_description">A random Wikipedia event that happened on this date.</string>
+    <string name="widget_official_weather_tool">Requires Open-Meteo in Widget tools. Requests weather for São Paulo and New York only.</string>
+    <string name="widget_official_wikipedia_tool">Requires Wikipedia in Widget tools. Sends the calendar day, month and language.</string>
     <string name="widgets_needs_attention">Needs attention</string>
     <string name="widgets_ready">Ready</string>
     <string name="widgets_stale">Last refresh failed · showing saved content</string>

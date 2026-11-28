@@ -73,7 +73,9 @@ backend, or external database.
   use a typed configuration that the app compiles into JavaScript, while custom
   layouts retain a source-authoring path. The checked-in catalog enables this
   protocol only for Gemma 4 E4B; E2B remains available for its other tasks but
-  cannot create widgets.
+  cannot create widgets. The bundled Today in History and São Paulo/New York weather
+  widgets appear in the same list without E4B, off until enabled. Their source
+  cannot be edited or deleted; they refresh hourly when enabled.
 - Optional first-visit spotlight tours explain non-obvious controls in Chat,
   Voice Chat, Models, and Assistant configuration without adding a Home tour.
   Each screen can be completed or closed independently, and Settings can restore
