@@ -74,8 +74,13 @@ backend, or external database.
   layouts retain a source-authoring path. The checked-in catalog enables this
   protocol only for Gemma 4 E4B; E2B remains available for its other tasks but
   cannot create widgets. The bundled Today in History and São Paulo/New York weather
-  widgets appear in the same list without E4B, off until enabled. Their source
-  cannot be edited or deleted; they refresh hourly when enabled.
+  widgets appear in the same list and do not require a downloaded model. They
+  start disabled. On a fresh install, open **Widgets → Widget tools** and enable
+  **Wikipedia** for Today in History or **Open-Meteo weather** for the
+  weather widget. These switches are separate from the widget's own switch and
+  from Chat tools. Enable the widget and use **Refresh now** in its details to
+  fetch the first result. Official widget source cannot be edited or deleted;
+  enabled widgets are scheduled to refresh hourly.
 - Optional first-visit spotlight tours explain non-obvious controls in Chat,
   Voice Chat, Models, and Assistant configuration without adding a Home tour.
   Each screen can be completed or closed independently, and Settings can restore
@@ -130,10 +135,14 @@ The supported local and CI entry point is:
 scripts/quality-gate.sh
 ```
 
-It runs Firestore Security Rules tests in the local Emulator Suite, pinned
-Kotlin formatting and static analysis, JVM/Robolectric tests, Android lint, the
-debug app build, the debug instrumentation APK build, and strict validation of
-every OpenSpec change. Gradle/AGP builds require JDK 17; Firebase Emulator tests require a full JDK 21.
+It runs Firestore Security Rules tests in the local Emulator Suite, widget
+runtime helper tests, host-native QuickJS tests, Kotlin formatting and static
+analysis, JVM/Robolectric tests, Android lint, and strict OpenSpec validation.
+It also builds debug and optimized release-candidate APKs and instrumentation
+APKs, and verifies the release-candidate runtime and R8 artifacts. See
+[the quality-gate inventory](docs/quality-gates.md) for coverage details.
+
+Gradle/AGP builds require JDK 17; Firebase Emulator tests require a full JDK 21.
 Set `JAVA_HOME` to JDK 17 and `FIREBASE_JAVA_HOME` to JDK 21 before invoking the
 gate. The Firebase toolchain also requires Node.js 22+. The same command is used by
 `.github/workflows/android-quality-gate.yml`.
