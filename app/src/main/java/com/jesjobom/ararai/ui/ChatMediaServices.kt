@@ -16,10 +16,12 @@ internal data class ChatMediaServices(
     val imageDecoder: ChatImageDecoder,
     val draftCleaner: ChatDraftCleaner,
     val cameraFileFactory: ChatCameraFileFactory,
+    val importAudio: (Uri) -> AudioPrompt = { error("Audio import is unavailable") },
 )
 
 internal fun Context.androidChatMediaServices(mediaRepository: ChatMediaRepository): ChatMediaServices = ChatMediaServices(
     imageImporter = chatImageImporter(mediaRepository),
+    importAudio = { uri -> importSharedAudio(contentResolver, mediaRepository, uri) },
     audioRecorderFactory =
     ChatAudioRecorderFactory {
         ChatAudioRecorder(

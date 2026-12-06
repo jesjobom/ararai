@@ -383,6 +383,7 @@ private fun AudioPromptContentView(
             )
         }
         AudioPlaybackRow(audio = content.audio, mediaServices = mediaServices)
+        if (content.instruction.isNotBlank()) MarkdownText(content.instruction)
         when (content.transcriptionStatus) {
             AudioTranscriptionStatus.Pending -> Text(
                 stringResource(R.string.chat_transcribing),

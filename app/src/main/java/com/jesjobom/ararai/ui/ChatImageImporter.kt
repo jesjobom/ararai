@@ -60,11 +60,7 @@ internal class ChatImageImporter(
         var normalized: Bitmap? = null
         try {
             val source = openSource(uri) ?: error("Unable to open selected image")
-            source.use { input ->
-                temporaryFile.outputStream().buffered().use { output ->
-                    input.copyToBounded(output, maxSourceBytes)
-                }
-            }
+            source.copyChatAttachmentTo(temporaryFile, maxSourceBytes, SOURCE_TOO_LARGE_ERROR)
 
             val bounds =
                 readBounds(temporaryFile)
@@ -111,21 +107,6 @@ internal fun Context.chatImageImporter(mediaRepository: ChatMediaRepository): Ch
     sourceDisplayName = { uri -> if (uri.scheme == "file") File(uri.path.orEmpty()).name else uri.displayName(this) },
     declaredSourceSize = { uri -> if (uri.scheme == "file") File(uri.path.orEmpty()).length() else uri.size(this) },
 )
-
-private fun InputStream.copyToBounded(
-    output: java.io.OutputStream,
-    maxBytes: Long,
-) {
-    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-    var copied = 0L
-    while (true) {
-        val read = read(buffer)
-        if (read == -1) return
-        copied += read
-        require(copied <= maxBytes) { SOURCE_TOO_LARGE_ERROR }
-        output.write(buffer, 0, read)
-    }
-}
 
 private fun Bitmap.scaleImageToFit(maxSize: Int): Bitmap {
     val largestSide = maxOf(width, height)

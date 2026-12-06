@@ -25,8 +25,12 @@ backend, or external database.
   bounded and incrementally loadable history, bounded context construction,
   selectable Markdown and local LaTeX math rendering, and optional reasoning
   controls when declared by the selected model.
-- Android sharing accepts plain text or one image. Choose a new or existing
-  Chat session to fill the composer; nothing is sent automatically.
+- Android sharing accepts plain text, one image, or an audio clip of up to
+  five minutes (16 kHz 16-bit mono PCM WAV, or mono/stereo Ogg Opus or Vorbis
+  converted locally). Choose a new or existing Chat session to fill the composer;
+  nothing is sent automatically.
+- Long-press Send to prepare an editable instruction for the draft, such as
+  summarizing text, describing an image, or transcribing a voice message.
 - Offline response-language detection and language-aware native Android
   text-to-speech playback for completed assistant responses.
 - Experimental contextual Voice Chat for audio-capable models or text models
@@ -43,6 +47,8 @@ backend, or external database.
   integrity-validated whisper.cpp model for local transcription. Audio-capable
   models receive the original audio while transcription runs asynchronously;
   text-only models receive the transcript after synchronous recognition.
+  Finishing a recording attaches it to the Chat draft without sending. One
+  recording can accompany a typed instruction and multiple images.
   Gallery images and in-app camera photos are normalized, and recordings remain
   app-owned Chat media.
 - Per-downloaded-model diagnostics for runtime identity and local inference or

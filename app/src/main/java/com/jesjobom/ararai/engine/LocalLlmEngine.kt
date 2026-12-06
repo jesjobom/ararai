@@ -97,7 +97,7 @@ data class PromptRequest(
     companion object {
         private fun defaultChatMessages(content: MessageContent): List<PromptChatMessage> = when (content) {
             is MessageContent.TextPrompt -> userChatMessages(content.text)
-            is MessageContent.AudioPromptContent -> emptyList()
+            is MessageContent.AudioPromptContent -> userChatMessages(content.instruction)
         }
 
         private fun userChatMessages(prompt: String): List<PromptChatMessage> = if (prompt.isBlank()) {

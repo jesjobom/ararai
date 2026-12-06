@@ -496,9 +496,10 @@ internal fun aggregateTranscriptionSegments(segments: List<String>): String = se
     .filter(String::isNotBlank)
     .joinToString(" ")
 
-internal fun inspectWav(file: File): WavMetadata = RandomAccessFile(file, "r").use { wav ->
+internal fun inspectWav(file: File, strict: Boolean = false): WavMetadata = RandomAccessFile(file, "r").use { wav ->
     require(wav.readFourCc() == "RIFF") { "Missing RIFF header" }
-    wav.readLittleEndianInt()
+    val riffSize = wav.readLittleEndianInt().toLong() and 0xffffffffL
+    require(!strict || riffSize + 8L == wav.length())
     require(wav.readFourCc() == "WAVE") { "Missing WAVE header" }
     var format: WavMetadata? = null
     var dataOffset = -1L
@@ -507,8 +508,11 @@ internal fun inspectWav(file: File): WavMetadata = RandomAccessFile(file, "r").u
         val chunk = wav.readFourCc()
         val chunkSize = wav.readLittleEndianInt().toLong() and 0xffffffffL
         val chunkStart = wav.filePointer
+        val chunkEnd = chunkStart + chunkSize + (chunkSize and 1L)
+        require(!strict || chunkEnd <= wav.length())
         when (chunk) {
             "fmt " -> {
+                require(!strict || format == null)
                 require(chunkSize >= 16L) { "Invalid fmt chunk" }
                 val encoding = wav.readLittleEndianShort()
                 val channels = wav.readLittleEndianShort()
@@ -521,11 +525,12 @@ internal fun inspectWav(file: File): WavMetadata = RandomAccessFile(file, "r").u
                 format = WavMetadata(sampleRate, channels, bits, 0L, 0L)
             }
             "data" -> {
+                require(!strict || (format != null && dataOffset < 0L))
                 dataOffset = chunkStart
                 dataBytes = minOf(chunkSize, wav.length() - chunkStart)
             }
         }
-        wav.seek(minOf(wav.length(), chunkStart + chunkSize + (chunkSize and 1L)))
+        wav.seek(minOf(wav.length(), chunkEnd))
     }
     val parsed = requireNotNull(format) { "Missing fmt chunk" }
     require(dataOffset >= 0L && dataBytes > 0L) { "Missing audio data" }

@@ -45,12 +45,7 @@ data class ChatUiState(
                 !isPersistenceBusy
 
     val hasSubmittableDraft: Boolean
-        get() =
-            if (audioPrompt != null) {
-                prompt.isBlank()
-            } else {
-                prompt.isNotBlank() || imageAttachments.isNotEmpty()
-            }
+        get() = prompt.isNotBlank() || imageAttachments.isNotEmpty() || audioPrompt != null
 
     val canDeleteCurrentSession: Boolean
         get() = selectedSessionId != null && sessions.size > 1
@@ -107,6 +102,7 @@ sealed interface MessageContent {
         val transcriptionDiagnostic: String? = null,
         val transcriptionMayBeIncomplete: Boolean = false,
         val transcriptionIncompleteReason: String? = null,
+        val instruction: String = "",
     ) : MessageContent
 }
 
@@ -154,10 +150,13 @@ val MessageContent.displayText: String
         when (this) {
             is MessageContent.TextPrompt -> text
             is MessageContent.AudioPromptContent ->
-                transcript
-                    ?.takeIf {
-                        transcriptionStatus == AudioTranscriptionStatus.Completed && it.isNotBlank()
-                    }.orEmpty()
+                if (transcriptionStatus != AudioTranscriptionStatus.Completed || transcript.isNullOrBlank()) {
+                    instruction
+                } else if (instruction.isBlank()) {
+                    transcript
+                } else {
+                    "$instruction\n\nAudio transcript:\n$transcript"
+                }
         }
 
 enum class ChatRole {

@@ -27,6 +27,14 @@ class ChatShareRequestTest {
     }
 
     @Test
+    fun `accepts a single content audio stream`() {
+        val uri = Uri.parse("content://example.provider/clip")
+        val intent = Intent(Intent.ACTION_SEND).setType("audio/wav").putExtra(Intent.EXTRA_STREAM, uri)
+
+        assertEquals(uri, (intent.toChatShareRequest() as ChatShareRequest.Audio).uri)
+    }
+
+    @Test
     fun `rejects unsupported and incomplete shares`() {
         val file = Uri.parse("file:///tmp/photo.png")
 

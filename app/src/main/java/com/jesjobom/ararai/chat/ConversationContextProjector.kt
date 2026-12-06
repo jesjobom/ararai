@@ -37,7 +37,7 @@ class ConversationContextProjector(
                     current.text.ifBlank {
                         if (current.imageAttachments.isNotEmpty()) DEFAULT_IMAGE_PROMPT else current.text
                     }
-                is MessageContent.AudioPromptContent -> ""
+                is MessageContent.AudioPromptContent -> current.instruction
             }
         val projection =
             promptContextBuilder.project(

@@ -23,6 +23,7 @@ import com.jesjobom.ararai.chat.MemoryWriteOpenApiTool
 import com.jesjobom.ararai.chat.MessageContent
 import com.jesjobom.ararai.chat.WEB_SEARCH_TOOL_NAME
 import com.jesjobom.ararai.chat.WIKIPEDIA_SEARCH_TOOL_NAME
+import com.jesjobom.ararai.chat.displayText
 import com.jesjobom.ararai.knowledge.ApplicationToolExecutionEvent
 import com.jesjobom.ararai.knowledge.KnowledgeTool
 import com.jesjobom.ararai.knowledge.StructuredWikipediaTool
@@ -1300,7 +1301,9 @@ private fun PromptRequest.normalizedAdvertisedToolNames(): Set<String> = adverti
 
 private fun PromptRequest.historyBeforeCurrent(): List<PromptChatMessage> {
     val withoutSystem = chatMessages.filter { it.role != PromptChatRole.System }
-    return if (audioPrompt == null && withoutSystem.lastOrNull()?.role == PromptChatRole.User) {
+    val audio = content as? MessageContent.AudioPromptContent
+    val hasCurrentText = audio == null || audio.instruction.isNotBlank()
+    return if (hasCurrentText && withoutSystem.lastOrNull()?.role == PromptChatRole.User) {
         withoutSystem.dropLast(1)
     } else {
         withoutSystem
@@ -1308,11 +1311,13 @@ private fun PromptRequest.historyBeforeCurrent(): List<PromptChatMessage> {
 }
 
 internal fun PromptRequest.transcriptAfter(assistantText: String): List<PromptChatMessage> = buildList {
-    addAll(chatMessages.filter { it.role != PromptChatRole.System })
-    (content as? MessageContent.AudioPromptContent)
-        ?.transcript
-        ?.takeIf(String::isNotBlank)
-        ?.let { add(PromptChatMessage(PromptChatRole.User, it)) }
+    val audio = content as? MessageContent.AudioPromptContent
+    if (audio == null) {
+        addAll(chatMessages.filter { it.role != PromptChatRole.System })
+    } else {
+        addAll(historyBeforeCurrent())
+        if (!audio.transcript.isNullOrBlank()) add(PromptChatMessage(PromptChatRole.User, audio.displayText))
+    }
     add(PromptChatMessage(PromptChatRole.Assistant, assistantText))
 }
 
@@ -1325,21 +1330,7 @@ private fun List<PromptChatMessage>.toLiteRtMessages(): List<Message> = map { me
 }
 
 private fun PromptRequest.toCurrentLiteRtContents(): Contents = Contents.of(
-    buildList {
-        imageAttachments.forEach { add(Content.ImageFile(it.uri.toLiteRtFilePath())) }
-        audioPrompt?.let { add(Content.AudioFile(it.uri.toLiteRtFilePath())) }
-        if (audioPrompt == null) {
-            chatMessages
-                .lastOrNull { it.role == PromptChatRole.User }
-                ?.text
-                ?.takeIf { it.isNotBlank() }
-                ?.let { add(Content.Text(it)) }
-        }
-    },
-)
-
-internal fun PromptRequest.toLiteRtContents(): Contents = Contents.of(
-    toLiteRtInputParts().map { part ->
+    toCurrentLiteRtInputParts().map { part ->
         when (part) {
             is LiteRtInputPart.AudioFile -> Content.AudioFile(part.path)
             is LiteRtInputPart.ImageFile -> Content.ImageFile(part.path)
@@ -1362,19 +1353,27 @@ internal sealed interface LiteRtInputPart {
     ) : LiteRtInputPart
 }
 
-internal fun PromptRequest.toLiteRtInputParts(): List<LiteRtInputPart> = buildList {
+internal fun PromptRequest.toCurrentLiteRtInputParts(): List<LiteRtInputPart> {
+    val audio = content as? MessageContent.AudioPromptContent
+    val instruction = audio?.instruction ?: chatMessages.lastOrNull { it.role == PromptChatRole.User }?.text
+    return liteRtInputParts(instruction)
+}
+
+internal fun PromptRequest.toLiteRtInputParts(): List<LiteRtInputPart> = liteRtInputParts(
+    if (audioPrompt == null) textPrompt else chatMessages.takeIf { it.isNotEmpty() }?.toPlainChatPrompt(),
+)
+
+private fun PromptRequest.liteRtInputParts(instruction: String?): List<LiteRtInputPart> = buildList {
+    val text = instruction?.takeIf(String::isNotBlank)?.let { LiteRtInputPart.Text(it) }
+    val audio = audioPrompt
+    if (audio != null) {
+        text?.let(::add)
+        add(LiteRtInputPart.AudioFile(audio.uri.toLiteRtFilePath()))
+    }
     imageAttachments.forEach { image ->
         add(LiteRtInputPart.ImageFile(image.uri.toLiteRtFilePath()))
     }
-    audioPrompt?.let { audio -> add(LiteRtInputPart.AudioFile(audio.uri.toLiteRtFilePath())) }
-
-    val contextText =
-        if (audioPrompt != null) {
-            chatMessages.takeIf { it.isNotEmpty() }?.toPlainChatPrompt()
-        } else {
-            textPrompt
-        }
-    contextText?.takeIf { it.isNotBlank() }?.let { add(LiteRtInputPart.Text(it)) }
+    if (audio == null) text?.let(::add)
 }
 
 internal fun String.toLiteRtFilePath(): String = when {

@@ -6,7 +6,9 @@ app-owned conversations and media, and runs Chat inference locally through
 runtime-neutral boundaries without requiring an application backend, remote
 database, or hosted inference API. Native runtime, acceleration, memory,
 thermal, and real-model behavior remain subject to physical-device validation.
+
 ## Requirements
+
 ### Requirement: Android SDK 36 Target
 
 The application SHALL target Android SDK 36 for the initial MVP.
@@ -1008,9 +1010,9 @@ model/runtime combination.
 ### Requirement: Structured Multimodal Messages
 
 The chat domain SHALL represent user messages as structured prompt content where
-images may accompany either a text prompt or the current audio prompt. An
-image-only first turn SHALL use the default image-description prompt as its
-automatic session title.
+a text instruction, one audio attachment, and multiple image attachments may
+coexist in the same draft and user message. An image-only first turn SHALL use
+the default image-description prompt as its automatic session title.
 
 #### Scenario: Text-only message remains supported
 
@@ -1062,14 +1064,25 @@ automatic session title.
 - **AND** submits the resulting text and image as parts of the same user turn
 - **AND** persists the original audio, transcript state, and image together.
 
-#### Scenario: Audio prompt cannot include text
+#### Scenario: Read a legacy audio message without typed text
 
-- **GIVEN** the user has selected or recorded an audio prompt
-- **WHEN** the chat draft is in audio prompt mode
-- **THEN** the app does not allow accompanying typed text to be submitted in the
-  same request
-- **AND** this restriction does not prevent an image from accompanying the
-  audio prompt.
+- **GIVEN** an audio message was saved by a version that did not support typed
+  instructions on audio messages
+- **WHEN** the message is read from local history
+- **THEN** the missing instruction is treated as empty without changing its
+  recording, images, or transcription.
+
+#### Scenario: Audio attachment can include text and images
+
+- **GIVEN** the user has attached an audio recording in the Chat composer
+- **WHEN** the user enters an instruction, attaches images and explicitly sends
+  the draft
+- **THEN** the app persists the instruction separately from the audio and its
+  transcript
+- **AND** for a compatible LiteRT-LM model, the current turn is submitted in
+  instruction, audio, image order
+- **AND** for a model using local transcription, the transcript is identified
+  separately from the typed instruction in the request.
 
 #### Scenario: Empty draft cannot be submitted
 
@@ -1187,8 +1200,8 @@ history can be displayed after app restart.
 
 - **GIVEN** chat history contains stored image attachments or audio prompts
 - **WHEN** the chat screen renders the conversation
-- **THEN** the user can see image attachments with their text prompt
-- **AND** audio prompts render as standalone prompt messages.
+- **THEN** the user can see the typed instruction and playable audio or image
+  attachments together in the corresponding user message.
 
 ### Requirement: Defensive llama.cpp Sampling
 
@@ -1337,13 +1350,12 @@ when they are reviewing older content.
 
 ### Requirement: In-Place Audio Prompt Recording
 
-The Chat composer SHALL let the user record an audio prompt directly when the
-selected model and runtime support audio input.
+The Chat composer SHALL let the user record one audio attachment when the
+selected model accepts audio directly or through local transcription.
 
 #### Scenario: Start audio recording
 
-- **GIVEN** the selected model supports audio input
-- **AND** the current draft has no text or image attachment
+- **GIVEN** the selected model supports direct or locally transcribed audio
 - **WHEN** the user starts audio recording from the Chat composer
 - **THEN** the app requests microphone permission if needed
 - **AND** opens the recording dialog
@@ -1353,17 +1365,19 @@ selected model and runtime support audio input.
 
 - **GIVEN** audio recording is active
 - **WHEN** the user stops recording
-- **THEN** the app shows the recorded prompt with duration
-- **AND** stores the recording in a runtime-decodable PCM WAV container
-- **AND** the user can replay the recording in the dialog
-- **AND** the user can cancel and delete the recording
-- **AND** the user can send the recording from the dialog.
+- **THEN** the app closes the dialog after a valid recording and attaches the
+  runtime-decodable PCM WAV to the draft without sending it
+- **AND** the user can replay or remove the recording from the composer
+- **AND** a successful replacement removes the old draft audio without
+  removing existing text or images
+- **AND** inference and automatic transcription begin only on explicit send.
 
 #### Scenario: Send recorded audio prompt
 
 - **GIVEN** the user stopped and reviewed a recorded audio prompt
 - **WHEN** the user submits Chat
-- **THEN** generation receives an `AudioPrompt` backed by the recorded local file
+- **THEN** generation receives the recorded local file or its transcription,
+  depending on model capabilities
 - **AND** the recorded audio prompt is persisted with the chat message.
 
 #### Scenario: Replay persisted audio prompt
@@ -1374,7 +1388,8 @@ selected model and runtime support audio input.
 
 #### Scenario: Hide recording for unsupported model
 
-- **GIVEN** the selected model does not support audio input
+- **GIVEN** the selected model does not support direct audio and no local
+  transcription fallback is available
 - **WHEN** the Chat composer is displayed
 - **THEN** no audio recording action is presented.
 
@@ -4951,7 +4966,7 @@ in the response.
 - **AND** only included sources count toward the source limit.
 
 ### Requirement: Receive Android shares in Chat
-ArarAI SHALL accept Android single-item sharing of plain text or an image, reuse the existing Chat session selector, and populate the normal composer only after the user chooses an existing session or creates a new one. It SHALL NOT submit a message automatically. Images SHALL use the existing bounded normalization and capability checks. Unreadable or unsupported payloads SHALL NOT enter the composer as attachments.
+ArarAI SHALL accept Android single-item sharing of plain text, an image or a supported audio file, reuse the existing Chat session selector, and populate the normal composer only after the user chooses an existing session or creates a new one. It SHALL NOT submit a message automatically. Images SHALL use the existing bounded normalization and capability checks. Unreadable or unsupported payloads SHALL NOT enter the composer as attachments.
 
 #### Scenario: Share text with an existing conversation
 - **WHEN** the user shares plain text and selects an existing conversation
@@ -4964,3 +4979,60 @@ ArarAI SHALL accept Android single-item sharing of plain text or an image, reuse
 #### Scenario: Cancel session selection
 - **WHEN** the user closes the session selector without choosing a destination
 - **THEN** the shared content is not inserted into the composer or history.
+
+#### Scenario: Share audio without starting generation
+
+- **GIVEN** the selected model supports direct or locally transcribed audio
+- **WHEN** the user shares a readable mono 16 kHz 16-bit PCM WAV of at most five minutes and ten MiB and selects a destination
+- **THEN** the app attaches an app-owned copy to the draft without sending it
+- **AND** a same-conversation share preserves typed text and images and replaces only the previous audio draft.
+
+#### Scenario: Reject incompatible shared audio
+
+- **WHEN** the shared audio is unreadable, incompatible, oversized, or cannot be used by the selected model
+- **THEN** the app reports the problem without adding an attachment or a message
+- **AND** an explicitly requested new conversation remains empty; an existing destination is not changed by a failed import
+- **AND** leaving the Chat clears its displayed import error.
+
+#### Scenario: Prepare a shared Ogg Opus voice clip
+
+- **GIVEN** the selected model supports direct or locally transcribed audio
+- **WHEN** the user shares a mono or stereo Ogg Opus or Vorbis file of at most ten MiB and chooses a conversation
+- **THEN** the app decodes locally and attaches a mono 16 kHz 16-bit PCM WAV of at most five minutes
+- **AND** it removes temporary input and partial output on failure
+- **AND** it does not submit the draft or change the order of multimodal inputs.
+
+### Requirement: Prepare contextual Chat prompt actions
+
+The Chat composer SHALL offer editable instructions on long-pressing Send for a
+submittable draft. Actions SHALL depend on the draft content, not its origin.
+
+#### Scenario: Offer actions for current draft content
+
+- **GIVEN** a draft with text, an audio attachment or image attachments
+- **WHEN** the user long-presses Send
+- **THEN** the menu offers summarize, explain and translate for each present modality
+- **AND** describe is available for images and transcribe for audio.
+
+#### Scenario: Prepare without sending
+
+- **WHEN** the user selects a prompt action
+- **THEN** the composer prepends an editable instruction and retains the original text and attachments
+- **AND** generation and transcription do not start from the menu.
+
+#### Scenario: Preserve ordinary send
+
+- **WHEN** the user taps Send normally
+- **THEN** the app follows the existing submission rules.
+
+#### Scenario: Identify the voice message
+
+- **WHEN** the composer prepares an action for a voice attachment
+- **THEN** the instruction refers to what was said in the voice message.
+
+#### Scenario: Specify the answer language in action instructions
+
+- **WHEN** the composer prepares a localized action instruction
+- **THEN** summarize, explain and describe request a reply in the language of
+  the localized action
+- **AND** translate retains its explicit destination language, while transcribe retains the original spoken language.

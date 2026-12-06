@@ -164,6 +164,9 @@ internal fun ChatScreen(
             is ChatShareRequest.Image -> viewModel.placeSharedContent(sessionId) {
                 mediaServices.imageImporter.import(request.uri).toAttachment()
             }
+            is ChatShareRequest.Audio -> viewModel.placeSharedAudio(sessionId) {
+                mediaServices.importAudio(request.uri)
+            }
         }
         if (accepted) {
             sessionListOpen = false
@@ -228,7 +231,7 @@ internal fun ChatScreen(
                     onPromptChanged = viewModel::onPromptChanged,
                     onAttachImage = viewModel::attachImage,
                     onRemoveImage = viewModel::removeImage,
-                    onSendAudioPrompt = viewModel::submitAudioPrompt,
+                    onAttachAudio = viewModel::useAudioPrompt,
                     onClearAudioPrompt = viewModel::clearAudioPrompt,
                     canSubmit = state.canSubmit,
                     modelAvailable = state.modelStatus == com.jesjobom.ararai.chat.ChatUiState.MODEL_AVAILABLE,
@@ -571,21 +574,7 @@ internal fun knowledgeToolStatusText(
     ?: unnamedToolText
 
 @Composable
-internal fun UserMessageKey.localizedText(): String = when (this) {
-    UserMessageKey.ModelAvailable -> stringResource(R.string.chat_model_available)
-    UserMessageKey.ModelUnavailable -> stringResource(R.string.error_model_unavailable)
-    UserMessageKey.GenerationFailed -> stringResource(R.string.error_generation_failed)
-    UserMessageKey.SharedImageUnavailable -> stringResource(R.string.chat_shared_image_unavailable)
-    UserMessageKey.SharedImageImportFailed -> stringResource(R.string.chat_share_invalid)
-    UserMessageKey.ModelLoadingFailed -> stringResource(R.string.error_model_loading_failed)
-    UserMessageKey.NoFinalAnswer -> stringResource(R.string.chat_no_final_answer)
-    UserMessageKey.TextToSpeechUnavailable -> stringResource(R.string.error_tts_unavailable)
-    UserMessageKey.TextToSpeechInitializationFailed -> stringResource(R.string.error_tts_initialization_failed)
-    UserMessageKey.TextToSpeechVoiceUnavailable -> stringResource(R.string.error_tts_voice_unavailable)
-    UserMessageKey.TextToSpeechPlaybackFailed -> stringResource(R.string.error_tts_playback_failed)
-    UserMessageKey.TextToSpeechRateFailed -> stringResource(R.string.error_tts_rate_failed)
-    UserMessageKey.TextToSpeechStartFailed -> stringResource(R.string.error_tts_start_failed)
-}
+internal fun UserMessageKey.localizedText(): String = stringResource(resId)
 
 @Composable
 internal fun FollowLatestMessagesEffect(

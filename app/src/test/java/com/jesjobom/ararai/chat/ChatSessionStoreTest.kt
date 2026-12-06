@@ -297,6 +297,7 @@ class ChatSessionStoreTest {
             MessageContent.AudioPromptContent(
                 audio = AudioPrompt("file:///spoken.wav", "audio/wav", durationMillis = 900),
                 imageAttachments = listOf(ImageAttachment("file:///spoken.jpg", "image/jpeg", "spoken.jpg", 42)),
+                instruction = "Translate this",
                 transcript = "hello locally",
                 transcriptionStatus = AudioTranscriptionStatus.Completed,
                 transcriptionFailureKind = AudioTranscriptionFailureKind.EmptyResults,
@@ -322,7 +323,7 @@ class ChatSessionStoreTest {
             "unexpected_completion_source:standard_results",
             content.transcriptionIncompleteReason,
         )
-        assertEquals("hello locally", content.displayText)
+        assertEquals("Translate this\n\nAudio transcript:\nhello locally", content.displayText)
     }
 
     @Test

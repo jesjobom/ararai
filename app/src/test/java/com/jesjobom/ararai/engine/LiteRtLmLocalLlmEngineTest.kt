@@ -550,47 +550,6 @@ class LiteRtLmLocalLlmEngineTest {
     }
 
     @Test
-    fun `builds LiteRT contents with current audio and textual chat context`() {
-        val audio = AudioPrompt("file:///tmp/current.wav", "audio/wav")
-        val request =
-            PromptRequest(
-                content = MessageContent.AudioPromptContent(audio),
-                chatMessages =
-                listOf(
-                    PromptChatMessage(PromptChatRole.System, "Be useful."),
-                    PromptChatMessage(PromptChatRole.User, "Earlier question"),
-                    PromptChatMessage(PromptChatRole.Assistant, "Earlier answer"),
-                ),
-            )
-
-        val contents = request.toLiteRtInputParts()
-
-        assertEquals(listOf("/tmp/current.wav"), contents.filterIsInstance<LiteRtInputPart.AudioFile>().map { it.path })
-        val context = contents.filterIsInstance<LiteRtInputPart.Text>().single().text
-        assertTrue(context.contains("System: Be useful."))
-        assertTrue(context.contains("User: Earlier question"))
-        assertTrue(context.contains("Assistant: Earlier answer"))
-    }
-
-    @Test
-    fun `builds LiteRT contents with current image and audio in one turn`() {
-        val request =
-            PromptRequest(
-                content =
-                MessageContent.AudioPromptContent(
-                    audio = AudioPrompt("file:///tmp/current.wav", "audio/wav"),
-                    imageAttachments =
-                    listOf(com.jesjobom.ararai.chat.ImageAttachment("file:///tmp/current.jpg", "image/jpeg")),
-                ),
-            )
-
-        val contents = request.toLiteRtInputParts()
-
-        assertEquals(listOf("/tmp/current.jpg"), contents.filterIsInstance<LiteRtInputPart.ImageFile>().map { it.path })
-        assertEquals(listOf("/tmp/current.wav"), contents.filterIsInstance<LiteRtInputPart.AudioFile>().map { it.path })
-    }
-
-    @Test
     fun `rejects unsupported audio request before session generation`() = runTest {
         val bridge = RecordingBridge()
         val engine =

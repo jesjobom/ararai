@@ -92,6 +92,7 @@ class ChatViewModel(
     private val submissionPending = AtomicBoolean(false)
     private val sessionMutationPending = AtomicBoolean(false)
     private val contextBoundaryRevision = AtomicLong(0L)
+    private val shareScreenRevision = AtomicLong(0L)
     private var contextBoundaryJob: Job? = null
     private val initialSession =
         conversationSelection.currentSessionId
@@ -168,19 +169,13 @@ class ChatViewModel(
     }
 
     fun onPromptChanged(prompt: String) {
-        _uiState.update {
-            if (it.audioPrompt != null) {
-                it.copy(error = null, errorKey = null)
-            } else {
-                it.copy(prompt = prompt, error = null, errorKey = null)
-            }
-        }
+        _uiState.update { it.copy(prompt = prompt, error = null, errorKey = null) }
         refreshContextBoundary()
     }
 
     fun attachImage(image: ImageAttachment) {
         _uiState.update {
-            if (!it.canAttachImage || it.audioPrompt != null) {
+            if (!it.canAttachImage) {
                 it
             } else {
                 it.copy(imageAttachments = it.imageAttachments + image, error = null, errorKey = null)
@@ -209,7 +204,6 @@ class ChatViewModel(
                 it
             } else {
                 it.copy(
-                    prompt = "",
                     audioPrompt = audio,
                     error = null,
                     errorKey = null,
@@ -217,14 +211,11 @@ class ChatViewModel(
             }
         }
         if (current.canUseAudioPrompt) {
-            deleteDraftMedia(listOfNotNull(current.audioPrompt?.uri))
+            deleteDraftMedia(listOfNotNull(current.audioPrompt?.uri?.takeUnless { it == audio.uri }))
+        } else {
+            deleteDraftMedia(listOf(audio.uri))
         }
         refreshContextBoundary()
-    }
-
-    fun submitAudioPrompt(audio: AudioPrompt) {
-        useAudioPrompt(audio)
-        submitPrompt()
     }
 
     fun clearAudioPrompt() {
@@ -325,7 +316,7 @@ class ChatViewModel(
         if (generationJob?.isActive == true || submissionPending.get()) return@runSessionMutation
         if (sessionId != null && sessionStore.listSessions().none { it.id == sessionId }) return@runSessionMutation
         if (importImage != null && !_uiState.value.canAttachImage) {
-            showSharedImageError(UserMessageKey.SharedImageUnavailable)
+            showShareError(UserMessageKey.SharedImageUnavailable)
             return@runSessionMutation
         }
         val image = try {
@@ -333,28 +324,74 @@ class ChatViewModel(
         } catch (error: CancellationException) {
             throw error
         } catch (_: IOException) {
-            showSharedImageError(UserMessageKey.SharedImageImportFailed)
+            showShareError(UserMessageKey.SharedImageImportFailed)
             return@runSessionMutation
         } catch (_: RuntimeException) {
-            showSharedImageError(UserMessageKey.SharedImageImportFailed)
+            showShareError(UserMessageKey.SharedImageImportFailed)
             return@runSessionMutation
         }
-        if (sessionId == null) {
-            createSessionAfterPersistenceDispatch()
-        } else {
-            selectSessionAfterPersistenceDispatch(sessionId)
-        }
+        openShareDestination(sessionId)
         _uiState.update { state ->
             state.copy(prompt = text, imageAttachments = listOfNotNull(image).filter { state.canAttachImage })
         }
         if (image != null && _uiState.value.imageAttachments.none { it.uri == image.uri }) {
             deleteDraftMedia(listOf(image.uri))
-            showSharedImageError(UserMessageKey.SharedImageUnavailable)
+            showShareError(UserMessageKey.SharedImageUnavailable)
         }
     }
 
-    private fun showSharedImageError(key: UserMessageKey) {
-        _uiState.update { it.copy(error = null, errorKey = key) }
+    internal fun placeSharedAudio(sessionId: String?, importAudio: () -> AudioPrompt): Boolean = runSessionMutation {
+        if (generationJob?.isActive == true || submissionPending.get()) return@runSessionMutation
+        if (!hasShareTarget(sessionId)) return@runSessionMutation
+        val screenRevision = shareScreenRevision.get()
+        if (sessionId == null) openShareDestination(null)
+        if (!_uiState.value.canUseAudioPrompt) {
+            showShareError(UserMessageKey.SharedAudioUnavailable)
+            return@runSessionMutation
+        }
+        val audio = try {
+            importAudio()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: IOException) {
+            showShareError(UserMessageKey.SharedAudioImportFailed, screenRevision)
+            return@runSessionMutation
+        } catch (_: RuntimeException) {
+            showShareError(UserMessageKey.SharedAudioImportFailed, screenRevision)
+            return@runSessionMutation
+        }
+        var attached = false
+        try {
+            if (shareScreenRevision.get() != screenRevision) return@runSessionMutation
+            if (!_uiState.value.canUseAudioPrompt) {
+                showShareError(UserMessageKey.SharedAudioUnavailable)
+                return@runSessionMutation
+            }
+            if (sessionId != null && sessionId != _uiState.value.selectedSessionId) openShareDestination(sessionId)
+            useAudioPrompt(audio)
+            attached = _uiState.value.audioPrompt?.uri == audio.uri
+        } finally {
+            if (!attached) deleteDraftMedia(listOf(audio.uri))
+        }
+    }
+
+    private fun hasShareTarget(sessionId: String?): Boolean {
+        val sessions = sessionStore.listSessions()
+        return sessionId == null || sessions.any { it.id == sessionId }
+    }
+
+    private fun openShareDestination(sessionId: String?) {
+        if (sessionId == null) {
+            createSessionAfterPersistenceDispatch()
+        } else {
+            selectSessionAfterPersistenceDispatch(sessionId)
+        }
+    }
+
+    private fun showShareError(key: UserMessageKey, screenRevision: Long = shareScreenRevision.get()) {
+        _uiState.update {
+            if (shareScreenRevision.get() == screenRevision) it.copy(error = null, errorKey = key) else it
+        }
     }
 
     fun renameCurrentSession(title: String) {
@@ -650,7 +687,9 @@ class ChatViewModel(
                     ""
                 }
             }
-        if (submittedContent !is MessageContent.AudioPromptContent) maybeTitleSession(sessionId, submittedTitle)
+        if (submittedContent !is MessageContent.AudioPromptContent || submittedContent.instruction.isNotBlank()) {
+            maybeTitleSession(sessionId, submittedTitle)
+        }
         val begunTurn = conversationCoordinator.beginUserTurn(sessionId, submittedContent)
         val history = begunTurn.history
         val userMessage = begunTurn.userMessage
@@ -708,11 +747,14 @@ class ChatViewModel(
                         } else {
                             submittedContent
                         }
+                    val transcribedInput = (effectiveContent as? MessageContent.AudioPromptContent)
+                        ?.takeIf { requiresTranscriptionBeforeGeneration }
+                        ?.let { MessageContent.TextPrompt(it.displayText, it.imageAttachments) }
                     val projected =
                         conversationCoordinator.project(
                             sessionId = sessionId,
                             history = history,
-                            current = effectiveContent,
+                            current = transcribedInput ?: effectiveContent,
                             inferenceConfig = inferenceForRequest,
                             effectiveSystemPrompt = turnSettings.systemInstruction,
                         )
@@ -722,16 +764,8 @@ class ChatViewModel(
                             hasOmittedContextHistory = projected.hasOmittedHistory,
                         )
                     }
-                    val requestContent =
-                        if (
-                            effectiveContent is MessageContent.AudioPromptContent &&
-                            !modelForRequest.inputCapabilities.audio
-                        ) {
-                            MessageContent.TextPrompt(effectiveContent.transcript.orEmpty())
-                                .copy(imageAttachments = effectiveContent.imageAttachments)
-                        } else {
-                            projected.requestContent
-                        }
+                    // Like direct audio, transcribed audio uses only images attached to this turn.
+                    val requestContent = transcribedInput ?: projected.requestContent
                     if (activeAssistantMessageId == null) prepareAssistantMessage(sessionId)
                     engine.load(modelForRequest, inferenceForRequest)
                     _uiState.update { it.copy(isLoadingModel = false) }
@@ -974,6 +1008,7 @@ class ChatViewModel(
     }
 
     fun onLeavingChat() {
+        shareScreenRevision.incrementAndGet()
         stopActiveGeneration(userCancelled = true)
         _uiState.update {
             it.copy(
@@ -982,6 +1017,8 @@ class ChatViewModel(
                 toolInProgress = false,
                 activeToolName = null,
                 researchSources = emptyList(),
+                error = null,
+                errorKey = null,
             )
         }
         refreshContextBoundary()
@@ -1213,6 +1250,7 @@ class ChatViewModel(
     private fun ChatUiState.toSubmittedContent(transcriptionAvailable: Boolean): MessageContent = audioPrompt?.let {
         MessageContent.AudioPromptContent(
             audio = it,
+            instruction = prompt.trim(),
             imageAttachments = imageAttachments,
             transcriptionStatus =
             if (transcriptionAvailable) AudioTranscriptionStatus.Pending else AudioTranscriptionStatus.NotRequested,

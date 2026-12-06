@@ -35,8 +35,9 @@ inference remains device-, driver-, model-, and workload-dependent.
   reserve, selectable Markdown and local LaTeX math output, settings, and
   capability-gated reasoning, plus language-aware native speech playback for
   completed assistant responses.
-- Android single-item sharing accepts plain text or an image. It reuses the Chat
-  session selector and places content in the composer without submitting it.
+- Android single-item sharing accepts plain text, an image, or supported audio.
+  It reuses the Chat session selector and places content in the composer without
+  submitting it.
 - Assistant configuration groups mode-specific instructions, optional tools,
   per-model conversational generation controls, and a global local-transcription
   language preference. LiteRT-LM total context is
@@ -115,9 +116,11 @@ inference remains device-, driver-, model-, and workload-dependent.
   reason. If a tool completed without a final answer, Chat identifies that
   sequence without guessing why the model stopped. Voice Chat avoids empty TTS and
   recovers its loop.
-- Structured prompts can contain text, normalized images, recorded audio, or a
-  current image paired with an audio turn.
-  Audio-capable models receive recordings directly. With a valid downloaded
+- Structured prompts can combine typed instructions, one recorded or shared audio
+  attachment, and normalized images. For compatible LiteRT-LM models the order
+  is text, audio, then images. Recordings remain in the draft until explicit send.
+  Long-pressing Send prepares an editable, localized instruction appropriate to
+  the draft without sending it. Audio-capable models receive audio directly. With a valid downloaded
   Whisper model, text-only models receive a locally produced transcript
   instead, and new audio messages persist transcript state for reconstructible
   context.

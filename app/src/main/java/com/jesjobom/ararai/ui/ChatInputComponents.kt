@@ -16,15 +16,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -64,7 +64,7 @@ internal fun ChatInputBar(
     onPromptChanged: (String) -> Unit,
     onAttachImage: (ImageAttachment) -> Unit,
     onRemoveImage: (String) -> Unit,
-    onSendAudioPrompt: (AudioPrompt) -> Unit,
+    onAttachAudio: (AudioPrompt) -> Unit,
     onClearAudioPrompt: () -> Unit,
     canSubmit: Boolean,
     modelAvailable: Boolean,
@@ -93,15 +93,12 @@ internal fun ChatInputBar(
         var activeRecordingFile by remember { mutableStateOf<File?>(null) }
         var recordingStartedAtMillis by remember { mutableStateOf(0L) }
         var recordingDurationMillis by remember { mutableStateOf(0L) }
-        var recordedAudio by remember { mutableStateOf<RecordedAudio?>(null) }
         var recordingError by remember { mutableStateOf<String?>(null) }
         fun discardRecording() {
             activeRecorder?.stopSafely()
             activeRecorder = null
             activeRecordingFile?.absolutePath?.let(mediaServices.draftCleaner::delete)
             activeRecordingFile = null
-            recordedAudio?.file?.absolutePath?.let(mediaServices.draftCleaner::delete)
-            recordedAudio = null
             recordingStartedAtMillis = 0L
             recordingDurationMillis = 0L
         }
@@ -132,8 +129,8 @@ internal fun ChatInputBar(
             activeRecordingFile = null
             val finalized = recorder.stopSafely()
             if (finalized && durationMillis >= MIN_RECORDED_AUDIO_DURATION_MILLIS) {
-                recordedAudio = RecordedAudio(file = file, durationMillis = durationMillis)
-                recordingDurationMillis = durationMillis
+                onAttachAudio(RecordedAudio(file = file, durationMillis = durationMillis).toAudioPrompt())
+                audioRecorderOpen = false
                 recordingError = null
             } else {
                 mediaServices.draftCleaner.delete(file.absolutePath)
@@ -243,11 +240,17 @@ internal fun ChatInputBar(
                             )
                         }
                         audioPrompt?.let { audio ->
-                            AttachmentRow(
-                                label = audio.displayName ?: stringResource(R.string.chat_audio_prompt),
-                                onRemove = onClearAudioPrompt,
-                                mediaServices = mediaServices,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    AudioPlaybackRow(audio = audio, compact = true, mediaServices = mediaServices)
+                                }
+                                IconButton(onClick = onClearAudioPrompt) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.action_remove),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -266,11 +269,17 @@ internal fun ChatInputBar(
                                 )
                             }
                         }
-                        if (canUseAudioPrompt && prompt.isBlank()) {
+                        if (canUseAudioPrompt) {
                             OutlinedButton(onClick = ::openAudioRecorder) {
                                 Icon(imageVector = Icons.Filled.GraphicEq, contentDescription = null)
                                 Text(
-                                    text = stringResource(R.string.chat_attachment_audio),
+                                    text = stringResource(
+                                        if (audioPrompt == null) {
+                                            R.string.chat_attachment_audio
+                                        } else {
+                                            R.string.chat_replace_audio
+                                        },
+                                    ),
                                     modifier = Modifier.padding(start = 6.dp),
                                 )
                             }
@@ -290,18 +299,15 @@ internal fun ChatInputBar(
                         minLines = 1,
                         maxLines = 5,
                         label = { Text(stringResource(R.string.chat_message_label)) },
-                        enabled = modelAvailable && audioPrompt == null,
+                        enabled = modelAvailable,
                         trailingIcon = {
-                            FilledIconButton(
-                                onClick = onSubmit,
+                            ChatSendButton(
+                                prompt = prompt,
+                                targets = promptTargets(prompt, imageAttachments.isNotEmpty(), audioPrompt != null),
                                 enabled = canSubmit,
-                                modifier = Modifier.size(40.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = stringResource(R.string.action_send),
-                                )
-                            }
+                                onSubmit = onSubmit,
+                                onPromptChanged = onPromptChanged,
+                            )
                         },
                     )
                     if (!modelAvailable) {
@@ -319,18 +325,10 @@ internal fun ChatInputBar(
         if (audioRecorderOpen) {
             AudioRecorderDialog(
                 isRecording = activeRecorder != null,
-                recordedAudio = recordedAudio,
-                mediaServices = mediaServices,
                 recordingDurationMillis = recordingDurationMillis,
                 error = recordingError,
                 onStartRecording = ::openAudioRecorder,
                 onStopRecording = ::stopAudioRecording,
-                onUseRecording = {
-                    val audio = recordedAudio ?: return@AudioRecorderDialog
-                    onSendAudioPrompt(audio.toAudioPrompt())
-                    recordedAudio = null
-                    audioRecorderOpen = false
-                },
                 onDismiss = {
                     if (activeRecorder == null) {
                         discardRecording()
@@ -389,16 +387,13 @@ internal fun ChatInputBar(
 }
 
 @Composable
-internal fun AudioRecorderDialog(
+private fun AudioRecorderDialog(
     isRecording: Boolean,
-    recordedAudio: RecordedAudio?,
     recordingDurationMillis: Long,
     error: String?,
     onStartRecording: () -> Unit,
     onStopRecording: () -> Unit,
-    onUseRecording: () -> Unit,
     onDismiss: () -> Unit,
-    mediaServices: ChatMediaServices,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -425,23 +420,6 @@ internal fun AudioRecorderDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    recordedAudio != null -> {
-                        Text(
-                            text = formatDuration(recordedAudio.durationMillis),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = recordedAudio.file.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        AudioPlaybackRow(
-                            audio = recordedAudio.toAudioPrompt(),
-                            compact = true,
-                            mediaServices = mediaServices,
-                        )
-                    }
                     else -> {
                         Text(
                             text = stringResource(R.string.chat_preparing_microphone),
@@ -456,12 +434,7 @@ internal fun AudioRecorderDialog(
             when {
                 isRecording -> {
                     TextButton(onClick = onStopRecording) {
-                        Text(stringResource(R.string.chat_stop_recording))
-                    }
-                }
-                recordedAudio != null -> {
-                    TextButton(onClick = onUseRecording) {
-                        Text(stringResource(R.string.action_send))
+                        Text(stringResource(R.string.chat_finish_recording))
                     }
                 }
                 else -> {
@@ -473,11 +446,7 @@ internal fun AudioRecorderDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isRecording) {
-                Text(
-                    stringResource(
-                        if (recordedAudio != null) R.string.action_cancel else R.string.action_close,
-                    ),
-                )
+                Text(stringResource(R.string.action_close))
             }
         },
     )

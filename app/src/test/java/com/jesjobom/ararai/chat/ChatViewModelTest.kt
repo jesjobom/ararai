@@ -873,7 +873,7 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `audio prompt excludes typed text but retains current images`() = runTest {
+    fun `recording preserves typed text and accepts images before and after attaching`() = runTest {
         val engine = CapturingEngine()
         val viewModel =
             ChatViewModel(
@@ -887,19 +887,27 @@ class ChatViewModelTest {
         viewModel.attachImage(ImageAttachment("file:///tmp/image.png", "image/png"))
         viewModel.useAudioPrompt(AudioPrompt("file:///tmp/audio.wav", "audio/wav", "audio.wav"))
 
-        assertEquals("", viewModel.uiState.value.prompt)
+        assertEquals("typed text", viewModel.uiState.value.prompt)
         assertEquals(
             listOf(ImageAttachment("file:///tmp/image.png", "image/png")),
             viewModel.uiState.value.imageAttachments,
         )
         assertTrue(viewModel.uiState.value.canSubmit)
 
-        viewModel.onPromptChanged("should be ignored")
+        assertTrue(viewModel.uiState.value.messages.isEmpty())
+        assertEquals(null, engine.lastRequest)
+        viewModel.onPromptChanged("Translate the attached audio")
+        viewModel.attachImage(ImageAttachment("file:///tmp/second.png", "image/png"))
         viewModel.submitPrompt()
         runCurrent()
 
         val submitted = engine.lastRequest!!.content as MessageContent.AudioPromptContent
-        assertEquals("file:///tmp/image.png", submitted.imageAttachments.single().uri)
+        assertEquals(
+            listOf("file:///tmp/image.png", "file:///tmp/second.png"),
+            submitted.imageAttachments.map { it.uri },
+        )
+        assertEquals("Translate the attached audio", submitted.instruction)
+        assertEquals("Translate the attached audio", engine.lastRequest!!.chatMessages.last().text)
         assertEquals("", viewModel.uiState.value.prompt)
     }
 
@@ -915,7 +923,8 @@ class ChatViewModelTest {
             )
         val audio = AudioPrompt("/tmp/recording.wav", "audio/wav", "recording.wav", durationMillis = 1_000)
 
-        viewModel.submitAudioPrompt(audio)
+        viewModel.useAudioPrompt(audio)
+        viewModel.submitPrompt()
         runCurrent()
 
         assertTrue(engine.lastRequest!!.content is MessageContent.AudioPromptContent)
@@ -956,7 +965,8 @@ class ChatViewModelTest {
             )
         val audio = AudioPrompt("/tmp/current.wav", "audio/wav")
 
-        viewModel.submitAudioPrompt(audio)
+        viewModel.useAudioPrompt(audio)
+        viewModel.submitPrompt()
         runCurrent()
 
         val request = engine.lastRequest!!
@@ -970,7 +980,7 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `transcribes before sending audio to text only model`() = runTest {
+    fun `adds the transcript after the instruction for a text only model`() = runTest {
         val engine = CapturingEngine()
         val store = InMemoryChatSessionStore()
         val viewModel =
@@ -984,14 +994,16 @@ class ChatViewModelTest {
             )
 
         assertTrue(viewModel.uiState.value.canUseAudioPrompt)
-        viewModel.submitAudioPrompt(AudioPrompt("/tmp/question.wav", "audio/wav"))
+        viewModel.useAudioPrompt(AudioPrompt("/tmp/question.wav", "audio/wav"))
+        viewModel.onPromptChanged("Summarize the recording")
+        viewModel.submitPrompt()
         runCurrent()
 
-        assertEquals("spoken question", engine.lastRequest!!.textPrompt)
+        assertEquals("Summarize the recording\n\nAudio transcript:\nspoken question", engine.lastRequest!!.textPrompt)
         val content = viewModel.uiState.value.messages.first().content as MessageContent.AudioPromptContent
         assertEquals("spoken question", content.transcript)
         assertEquals(AudioTranscriptionStatus.Completed, content.transcriptionStatus)
-        assertEquals("spoken question", viewModel.uiState.value.sessions.first().title)
+        assertEquals("Summarize the recording", viewModel.uiState.value.sessions.first().title)
     }
 
     @Test
@@ -1008,7 +1020,8 @@ class ChatViewModelTest {
                 scope = this,
             )
 
-        viewModel.submitAudioPrompt(AudioPrompt("/tmp/question.wav", "audio/wav"))
+        viewModel.useAudioPrompt(AudioPrompt("/tmp/question.wav", "audio/wav"))
+        viewModel.submitPrompt()
         runCurrent()
 
         assertEquals("Voice message · test", store.listSessions().single().title)
@@ -1034,7 +1047,8 @@ class ChatViewModelTest {
             scope = this,
         )
 
-        viewModel.submitAudioPrompt(AudioPrompt("/tmp/question.wav", "audio/wav"))
+        viewModel.useAudioPrompt(AudioPrompt("/tmp/question.wav", "audio/wav"))
+        viewModel.submitPrompt()
         runCurrent()
 
         val content = viewModel.uiState.value.messages.first().content as MessageContent.AudioPromptContent
@@ -1061,7 +1075,8 @@ class ChatViewModelTest {
                 scope = this,
             )
 
-        viewModel.submitAudioPrompt(AudioPrompt("/tmp/question.wav", "audio/wav"))
+        viewModel.useAudioPrompt(AudioPrompt("/tmp/question.wav", "audio/wav"))
+        viewModel.submitPrompt()
         runCurrent()
 
         assertTrue(engine.lastRequest!!.content is MessageContent.AudioPromptContent)
@@ -1083,7 +1098,8 @@ class ChatViewModelTest {
                 scope = this,
             )
 
-        viewModel.submitAudioPrompt(AudioPrompt("/tmp/question.wav", "audio/wav"))
+        viewModel.useAudioPrompt(AudioPrompt("/tmp/question.wav", "audio/wav"))
+        viewModel.submitPrompt()
         runCurrent()
 
         assertEquals(null, engine.lastRequest)

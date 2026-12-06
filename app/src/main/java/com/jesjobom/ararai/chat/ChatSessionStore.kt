@@ -838,6 +838,7 @@ private object MessageContentCodec {
                             image.byteSize?.toString().orEmpty(),
                         )
                     }.toTypedArray(),
+                    content.instruction,
                 ).joinToString(separator = "\t") { it.encodeField() },
             )
     }
@@ -870,6 +871,10 @@ private object MessageContentCodec {
                     transcriptionMayBeIncomplete = fields.getOrNull(10)?.toBooleanStrictOrNull() ?: false,
                     transcriptionIncompleteReason = fields.getOrNull(11)?.takeIf { it.isNotBlank() },
                     imageAttachments = decodeAudioImages(fields),
+                    instruction = fields.getOrNull(12)?.toIntOrNull()
+                        ?.takeIf { it >= 0 && it.toLong() * 4 + 14 == fields.size.toLong() }
+                        ?.let { fields.getOrNull(13 + it * 4) }
+                        .orEmpty(),
                 )
             } ?: MessageContent.TextPrompt(legacyText)
         else -> decodeTextPrompt(payload, legacyText)

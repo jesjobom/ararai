@@ -1981,3 +1981,75 @@ measurements remain release-validation checks rather than claims of this change.
 - CPU, multimodal, sustained load and installed-widget rendering were not
   covered by this run. Longer engine loads were observed for both models,
   but temperature, process and model-cache state differed across versions.
+
+### 2026-12-05 — Recorded audio as a Chat attachment
+
+- SM-S901E, Android 16, LiteRT-LM 0.20.0. Installed over the existing package
+  without clearing data; first-install time remained unchanged. Final debug
+  version: `202612050212` (29940912), SHA-256
+  `2129b26f0c2342c42bf7c13e1bbdf6e43cc294976c9001429453a411baec32d5`.
+- Recorded through the Chat microphone UI; finishing left one attachment and
+  editable text in the composer without submitting. Played the draft and
+  verified that replacing or removing it deleted only the corresponding draft
+  file. For inference, used a synthetic PCM WAV saying “Can you understand me?”
+  for repeatable inference. Explicit send retained the audio and typed
+  instruction, and local Whisper displayed the expected transcript.
+- Real E2B and E4B accepted and processed audio plus text without a native
+  request failure, but the translation acceptance example did not pass. E2B
+  combined the spoken question with the typed request in its reasoning instead
+  of treating the recording as material to translate. E4B answered the
+  question with audio-first and with an experimental text-first APK. The
+  initial APK used media-first order; the final implementation uses text, audio,
+  then images.
+  Image/audio/text part ordering is covered by the JVM test; the three-part
+  combination was not exercised on this device.
+
+### 2026-12-05 — Text → audio → image retest
+
+SM-S901E, Android 16, debug build `202612051147` (29941487), SHA-256
+`95c009ee789c634766f0986a706429790839e639c487616737c44e071c86b99f`.
+Tested fresh Chat sessions with the synthetic “Can you understand me?” WAV,
+a blue PNG, and “Translate the audio to Portuguese.” Whisper transcribed the
+audio in both turns. E4B submitted the request, then Android killed the
+foreground process with `LOW_MEMORY` before its first model callback. E2B
+completed generation (~20.7 s after the runtime started the request), but
+treated the image as the only attachment and did not translate the audio.
+This is not a controlled comparison with earlier audio-only turns.
+The targeted JVM test asserts the precise order for the three-part request.
+
+### 2026-12-05 — Controlled text/audio order comparison
+
+Confirmed an actual E4B Portuguese-to-English translation on the SM-S901E
+with a fresh chat and no image. Repeated the same on-device recording and typed
+instruction in four fresh chats with an instrumented debug build (29941505):
+text/audio, audio/text, audio/text, text/audio. The order was logged at the
+runtime call; each order translated successfully in both runs. The result
+does not establish equivalence with images, other prompts, or other models.
+The diagnostic switch was not retained in source.
+
+### 2026-12-05 — Shared Ogg Opus attachment
+
+SM-S901E, Android 16, debug build `202612051618` (29941758). Shared a
+synthetic mono Ogg Opus clip from Android Files. ArarAI appeared in the
+share sheet, opened the conversation picker, and prepared an app-owned WAV
+as a removable draft attachment without sending. The player entered playback
+state, and after explicit send Whisper displayed the expected transcription.
+WhatsApp itself was not used as the sender.
+
+### 2026-12-06 — Chat prompt actions
+
+SM-S901E, Android 16, debug build `202612052012` (29941992). In a new
+Chat, holding Send on a text draft offered Summarize, Explain, and Translate.
+Summarize prepended an editable instruction, preserved the synthetic draft,
+and did not send. A separate tap submitted the message and started generation.
+In an audio-only draft, Transcribe audio added the instruction and retained
+the audio without submitting. Image and mixed menus were not exercised on
+this device; the JVM tests cover their action list.
+
+The updated localized instructions were installed in place on the same Galaxy
+S22 in debug build `202612060232` (29942372), APK SHA-256
+`c7cb62f6b1d00e8e3dcf9e0d821307035bf8fd5a2a2e8472261844b70b636482`.
+The package update time advanced without resetting its first-install time.
+The user accepted their latest manual test results; no per-model response
+measurements were recorded for this build. The automated gesture test was
+built but not run on the data-bearing phone.
