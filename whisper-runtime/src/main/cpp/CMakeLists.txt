@@ -24,8 +24,8 @@ set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 FetchContent_Declare(
     whisper_cpp
     GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
-    GIT_TAG f049fff95a089aa9969deb009cdd4892b3e74916
-    GIT_SHALLOW TRUE
+    GIT_TAG 96ec4d9823e9d0211944172da35f9f29134af990 # v1.9.6
+    GIT_SHALLOW FALSE
 )
 FetchContent_MakeAvailable(whisper_cpp)
 

@@ -114,10 +114,10 @@ memory, thermal, and multimodal behavior require physical-device validation.
 - Kotlin 2.3.21 and Compose BOM 2026.06.00
 - JDK 17 for Android Gradle builds, AGP 9.2.x, Gradle wrapper 9.4.1
 - Build Tools 36.0.0; Whisper and QuickJS use NDK 28.2.13676358 and CMake 3.22.1
-- LLM runtime: LiteRT-LM 0.20.0; transcription runtime: whisper.cpp; widget
+- LLM runtime: LiteRT-LM 0.20.0; transcription runtime: whisper.cpp 1.9.6; widget
   program runtime: QuickJS 2026-06-04 behind the project-owned bounded JNI bridge
 - Bundled ML Kit Language ID 17.0.6
-- Android VAD 2.0.10 (WebRTC and Silero) plus ONNX Runtime Android 1.22.0
+- Android VAD 2.0.10 (WebRTC and Silero) plus ONNX Runtime Android 1.28.0
   transitively for the experimental Silero comparison
 - Debug builds use debug signing. Release builds require an external upload
   keystore and password files; no signing material is stored in this repository.

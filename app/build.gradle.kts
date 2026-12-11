@@ -184,11 +184,16 @@ dependencies {
     implementation("androidx.camera:camera-view:1.5.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:$liteRtLmVersion")
     implementation("com.google.mlkit:language-id:17.0.6")
-    implementation("com.ezylang:EvalEx:3.7.0")
-    implementation("com.mikepenz:aboutlibraries-core:14.1.0")
+    implementation("com.ezylang:EvalEx:3.8.0")
+    implementation("com.mikepenz:aboutlibraries-core:14.2.1")
     implementation("com.github.gkonovalov.android-vad:webrtc:2.0.10")
     implementation("com.github.gkonovalov.android-vad:silero:2.0.10")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    constraints {
+        implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0") {
+            because("Newer Android AARs add a telemetry initializer")
+        }
+    }
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("ru.noties:jlatexmath-android:0.2.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
@@ -198,7 +203,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.work:work-testing:2.10.1")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("app.cash.turbine:turbine:1.2.1")
     testImplementation("org.robolectric:robolectric:4.16")
 

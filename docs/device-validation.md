@@ -1982,6 +1982,20 @@ measurements remain release-validation checks rather than claims of this change.
   covered by this run. Longer engine loads were observed for both models,
   but temperature, process and model-cache state differed across versions.
 
+### 2026-12-03 — Dependency refresh smoke checks
+
+- SM-S901E, Android 16; arm64 release candidate `202612022250` (29937830),
+  APK SHA-256 `f06729265c3e1af9fe663194682b60cfe9c1d378c5e14501547150a2d6ed739d`.
+- In-place update from 29930808 succeeded. Package version and update time
+  changed, and first install time remained unchanged.
+- Main screen rendered; the open-source licenses screen listed AboutLibraries.
+- Voice Chat with Silero selected reached Listening with one-time microphone
+  permission; stopped without a spoken turn. Speech detection and response
+  generation were not verified.
+- The installed Whisper Small Q5_1 opened its benchmark screen; no audio was
+  recorded or transcribed. The runtime validator opened, but its 12-case
+  matrix was not run.
+
 ### 2026-12-05 — Recorded audio as a Chat attachment
 
 - SM-S901E, Android 16, LiteRT-LM 0.20.0. Installed over the existing package

@@ -30,7 +30,7 @@ that attribution is unnecessary.
   official archive checksum, selected library files, excluded host helpers,
   and update procedure are recorded in `quickjs-runtime/ORIGIN.md`; its license
   is checked in beside the vendored source.
-- whisper.cpp at commit `f049fff95a089aa9969deb009cdd4892b3e74916`:
+- whisper.cpp at commit `96ec4d9823e9d0211944172da35f9f29134af990`:
   MIT License, <https://github.com/ggml-org/whisper.cpp>.
 
 Each pinned native revision and its upstream license must be reviewed together

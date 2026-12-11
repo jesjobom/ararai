@@ -159,13 +159,13 @@ Chat inference flow.
   Android Gradle Plugin 9.2.x; Gradle 9.4.1
 - Build Tools 36.0.0; Whisper and QuickJS use NDK 28.2.13676358 and CMake 3.22.1
 - LiteRT-LM 0.20.0 for configured Gemma 4 LiteRT-LM bundles
-- whisper.cpp through JNI/NDK for transcription artifacts
+- whisper.cpp 1.9.6 through JNI/NDK for transcription artifacts
 - QuickJS 2026-06-04 through a project-owned data-only JNI bridge for bounded
   in-memory widget-program fixtures
 - Bundled ML Kit Language ID 17.0.6 for offline response-language detection
 - EvalEx 3.7.0 for bounded DECIMAL128 local calculation
 - CameraX 1.5.0 for lifecycle-aware in-app photo preview and capture
-- Android VAD 2.0.10 WebRTC/Silero adapters and ONNX Runtime Android 1.22.0 for
+- Android VAD 2.0.10 WebRTC/Silero adapters and ONNX Runtime Android 1.28.0 for
   experimental offline pause-detection comparison
 - Plain SQLite for Chat sessions/messages and local preferences for model
   selection
