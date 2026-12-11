@@ -661,11 +661,15 @@ into app-owned Chat media storage.
 
 Voice Chat SHALL let the user open an in-app camera during listening without
 interrupting microphone capture or VAD. Opening or closing the camera and
-completing a manual capture SHALL restart only the trailing-silence window while
-preserving prior audio and confirmed speech. A valid pause SHALL automatically
-capture the current frame when no manual photo is pending. Voice Chat SHALL
-associate at most one photo with the current completed audio turn and SHALL NOT
-reopen the camera for the next turn.
+completing a manual capture SHALL restart only the trailing-silence window
+while preserving prior audio and confirmed speech. A valid pause SHALL
+automatically capture the current frame when no manual photo is pending.
+
+#### Scenario: Clear camera state between audio turns
+
+- **WHEN** the current audio turn completes
+- **THEN** voice Chat SHALL associate at most one photo with the current
+  completed audio turn and SHALL NOT reopen the camera for the next turn.
 
 #### Scenario: Show the Voice Chat camera action
 

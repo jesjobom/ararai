@@ -312,7 +312,26 @@ The widget detail screen SHALL initially show at most the four newest retained e
 
 ### Requirement: Android launcher snapshot
 
-The system widget picker SHALL offer an ArarAI widget. The user SHALL choose an existing managed widget for each launcher instance. The instance SHALL show a bounded projection of that widget's validated saved presentation in an app-owned fixed layout, including an appropriate empty, disabled, stale, or unavailable state. A presentation with multiple validated links SHALL show the links in presentation order as individually clickable rows in a scrollable launcher collection. Tapping the instance outside a link SHALL open that widget's details in ArarAI. Rendering the launcher card SHALL NOT evaluate model-authored code, call tools, or start model inference; only an explicit refresh action may schedule execution of the confirmed program in ArarAI.
+The system widget picker SHALL offer an ArarAI widget. The user SHALL choose
+an existing managed widget for each launcher instance. The instance SHALL
+show a bounded projection of that widget's validated saved presentation in
+an app-owned fixed layout, including an appropriate empty, disabled, stale,
+or unavailable state.
+
+#### Scenario: Present validated links in launcher order
+
+- **WHEN** the launcher snapshot contains links
+- **THEN** a presentation with multiple validated links SHALL show the links
+  in presentation order as individually clickable rows in a scrollable
+  launcher collection. Tapping the instance outside a link SHALL open that
+  widget's details in ArarAI.
+
+#### Scenario: Keep launcher rendering inert
+
+- **WHEN** the launcher renders a snapshot or the user requests refresh
+- **THEN** rendering the launcher card SHALL NOT evaluate model-authored
+  code, call tools, or start model inference; only an explicit refresh action
+  may schedule execution of the confirmed program in ArarAI.
 
 #### Scenario: Add a launcher instance
 
@@ -388,7 +407,20 @@ The Widgets area SHALL show the registered widget tool contracts and their widge
 
 ### Requirement: Search-only web results for widgets
 
-Managed widget authoring SHALL offer a widget-only `web_search_top_results@1` contract that searches a bounded query through a configured provider and returns up to ten provider-ranked title and validated HTTPS URL results. It SHALL support presentation of the first ranked result or multiple results without fetching site content. Widget enablement SHALL be independent of Chat and default off; a confirmed revision SHALL still explicitly permit the tool. Provider credentials and readiness are shared, but Chat's `web_search@1` behavior SHALL remain unchanged. Refreshes SHALL use the existing inexact schedule and SHALL not load a model.
+Managed widget authoring SHALL offer a widget-only
+`web_search_top_results@1` contract that searches a bounded query through a
+configured provider and returns up to ten provider-ranked title and
+validated HTTPS URL results. It SHALL support presentation of the first
+ranked result or multiple results without fetching site content.
+
+#### Scenario: Keep widget web-search permission and refresh separate
+
+- **WHEN** a widget is configured or refreshed with the search-only tool
+- **THEN** widget enablement SHALL be independent of Chat and default off; a
+  confirmed revision SHALL still explicitly permit the tool. Provider
+  credentials and readiness are shared, but Chat's `web_search@1` behavior
+  SHALL remain unchanged. Refreshes SHALL use the existing inexact schedule
+  and SHALL not load a model.
 
 #### Scenario: First ranked result
 
@@ -410,7 +442,18 @@ Managed widget authoring SHALL offer a widget-only `web_search_top_results@1` co
 
 ### Requirement: Parallel bounded web search modes
 
-Managed widget authoring SHALL offer both the search-only `web_search_top_results@1` contract and a content-bearing `web_search_content@1` contract. The content tool SHALL reuse the configured Chat web-search provider chain to return at most three source-linked results with bounded excerpts, not full page content. The existing Chat contract and top-results behavior SHALL remain unchanged. Both widget tools SHALL require widget web-search enablement, configured credentials, and revision-specific consent.
+Managed widget authoring SHALL offer both the search-only
+`web_search_top_results@1` contract and a content-bearing
+`web_search_content@1` contract. The content tool SHALL reuse the configured
+Chat web-search provider chain to return at most three source-linked results
+with bounded excerpts, not full page content. The existing Chat contract and
+top-results behavior SHALL remain unchanged.
+
+#### Scenario: Require consent and readiness for widget search
+
+- **WHEN** a widget requests either search tool
+- **THEN** both widget tools SHALL require widget web-search enablement,
+  configured credentials, and revision-specific consent.
 
 #### Scenario: Content-bearing result
 

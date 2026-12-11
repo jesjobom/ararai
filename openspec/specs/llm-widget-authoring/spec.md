@@ -10,16 +10,27 @@ without changing the authoring pipeline stages or confirmation flow.
 
 ### Requirement: Application-scoped authoring jobs
 
-The application SHALL run each user-authorized widget-authoring stage attempt
-as an application-scoped job that continues while the user navigates within the
-app and survives leaving the authoring screen while the process lives. The job
-SHALL use the shared application-scoped local LLM engine, SHALL NOT create a
-second concurrent engine instance, and SHALL persist the attempt and unload the model before continuing to another validated stage. The user-started workflow SHALL stop at a failure, cancellation, terminal feasibility outcome, invalid assembly, unavailable configuration, or draft preview.
+The application SHALL run each user-authorized widget-authoring stage
+attempt as an application-scoped job that continues while the user navigates
+within the app and survives leaving the authoring screen while the process
+lives. The job SHALL use the shared application-scoped local LLM engine,
+SHALL NOT create a second concurrent engine instance, and SHALL persist the
+attempt and unload the model before continuing to another validated stage.
 
-Previously accepted checkpoints SHALL remain durable when an active attempt is
-cancelled, interrupted, or killed with the process. The application SHALL NOT
-infer a successful artifact from an attempt that did not transactionally reach
-its completed state.
+#### Scenario: Stop at a workflow boundary
+
+- **WHEN** a user-started workflow reaches a stopping outcome
+- **THEN** the user-started workflow SHALL stop at a failure, cancellation,
+  terminal feasibility outcome, invalid assembly, unavailable configuration,
+  or draft preview.
+
+#### Scenario: Preserve checkpoints after interruption
+
+- **WHEN** an active attempt is interrupted
+- **THEN** previously accepted checkpoints SHALL remain durable when an
+  active attempt is cancelled, interrupted, or killed with the process. The
+  application SHALL NOT infer a successful artifact from an attempt that did
+  not transactionally reach its completed state.
 
 #### Scenario: Generation continues after leaving the screen
 
@@ -94,17 +105,28 @@ attempts and checkpoints without changing a confirmed widget.
 
 The application SHALL evaluate device state using the established thermal,
 battery-temperature, process-memory, available-memory, low-memory, and
-consecutive-sample criteria before loading the model for every stage attempt.
-The available-memory criterion SHALL include a bounded requirement derived
-from the selected model artifact in addition to the system-wide free-memory
-fraction. A recovery-window expiry SHALL be reported separately from a model
-generation watchdog expiry.
-If state is unacceptable, the user-authorized attempt SHALL remain cancellable
-while the model stays unloaded and SHALL wait at most 10 minutes for a stable
-window. Failure to stabilize SHALL persist a controlled retryable outcome and
-SHALL NOT advance the workflow.
+consecutive-sample criteria before loading the model for every stage
+attempt. The available-memory criterion SHALL include a bounded requirement
+derived from the selected model artifact in addition to the system-wide
+free-memory fraction. A recovery-window expiry SHALL be reported separately
+from a model generation watchdog expiry.
 
-After every generation outcome, the application SHALL persist the attempt and unload the model. A successful validated outcome SHALL allow the next stage to start under the original user request; failure, timeout, cancellation, or recovery timeout SHALL end foreground execution without advancing.
+#### Scenario: Defer an attempt until device state stabilizes
+
+- **WHEN** the device fails the pre-generation state check
+- **THEN** if state is unacceptable, the user-authorized attempt SHALL remain
+  cancellable while the model stays unloaded and SHALL wait at most 10
+  minutes for a stable window. Failure to stabilize SHALL persist a
+  controlled retryable outcome and SHALL NOT advance the workflow.
+
+#### Scenario: Decide whether to advance after generation
+
+- **WHEN** a stage attempt reaches a generation outcome
+- **THEN** after every generation outcome, the application SHALL persist the
+  attempt and unload the model. A successful validated outcome SHALL allow
+  the next stage to start under the original user request; failure, timeout,
+  cancellation, or recovery timeout SHALL end foreground execution without
+  advancing.
 
 #### Scenario: Wait with the model unloaded
 
@@ -189,16 +211,26 @@ review, continue, or retry action.
 
 ### Requirement: Select one complete page introduction from broader search
 
-The widget-only `wikipedia_pages@2` tool SHALL search up to ten page candidates
-using metadata, select one candidate by `first` or a granted deterministic
-seed, and fetch only that page's complete lead introduction and canonical URL.
-It SHALL NOT truncate an introduction: if it exceeds the explicit result
-budget, it SHALL return `SummaryTooLarge`. Existing `wikipedia_pages@1`
-revisions and Chat SHALL remain executable. New widget authoring SHALL see only
-v2 in the page-search catalog, except an edit of a v1 widget SHALL also see its
-referenced legacy contract. The widget runtime SHALL accept a complete bounded
-introduction as one text node, while keeping its total JSON and presentation
-byte limits and the separate durable-observation string limit.
+The widget-only `wikipedia_pages@2` tool SHALL search up to ten page
+candidates using metadata, select one candidate by `first` or a granted
+deterministic seed, and fetch only that page's complete lead introduction
+and canonical URL. It SHALL NOT truncate an introduction: if it exceeds the
+explicit result budget, it SHALL return `SummaryTooLarge`.
+
+#### Scenario: Preserve page search compatibility
+
+- **WHEN** the available page-search contracts are determined
+- **THEN** existing `wikipedia_pages@1` revisions and Chat SHALL remain
+  executable. New widget authoring SHALL see only v2 in the page-search
+  catalog, except an edit of a v1 widget SHALL also see its referenced legacy
+  contract.
+
+#### Scenario: Render a complete introduction within runtime limits
+
+- **WHEN** a program presents a bounded introduction
+- **THEN** the widget runtime SHALL accept a complete bounded introduction as
+  one text node, while keeping its total JSON and presentation byte limits
+  and the separate durable-observation string limit.
 
 #### Scenario: Search a topic and display one linked page
 
@@ -216,15 +248,21 @@ byte limits and the separate durable-observation string limit.
 
 ### Requirement: Display complete page introductions and retain the last good card
 
-A successful `wikipedia_pages@2` response SHALL identify its full `extract` as
-the default collection-card body. A stored card that specifies only a title
-SHALL display that introduction and the selected page link on its next
+A successful `wikipedia_pages@2` response SHALL identify its full `extract`
+as the default collection-card body. A stored card that specifies only a
+title SHALL display that introduction and the selected page link on its next
 successful refresh. Explicit card body configuration SHALL take precedence;
-legacy page-search responses SHALL keep their existing presentation behavior.
-A typed provider failure SHALL produce a controlled run failure instead of
-caching a fallback card as a successful refresh. The application SHALL retain
-the last successful card and expose only an allowlisted diagnostic. HTTP 429
-SHALL be distinguishable as rate limiting without exposing provider text.
+legacy page-search responses SHALL keep their existing presentation
+behavior.
+
+#### Scenario: Preserve the last card on provider failure
+
+- **WHEN** the page provider returns a typed failure
+- **THEN** a typed provider failure SHALL produce a controlled run failure
+  instead of caching a fallback card as a successful refresh. The application
+  SHALL retain the last successful card and expose only an allowlisted
+  diagnostic. HTTP 429 SHALL be distinguishable as rate limiting without
+  exposing provider text.
 
 #### Scenario: Refresh a saved title-only v2 card
 
@@ -242,12 +280,17 @@ SHALL be distinguishable as rate limiting without exposing provider text.
 ### Requirement: Keep prompt-language checks advisory
 
 Authoring SHALL expose the runtime local-time API and tell the model that
-descriptive transform steps do not execute. It SHALL NOT reject a call or plan
-solely because a fixed word list found a semantic condition in the initial
-request. Technical validation MAY enforce syntax, tool arguments, and choices
-frozen in typed algorithm fields. Any future heuristic comparison between the
-request and generated behavior SHALL be a nonblocking user-facing warning
-with an option to regenerate, not an authoring failure.
+descriptive transform steps do not execute. It SHALL NOT reject a call or
+plan solely because a fixed word list found a semantic condition in the
+initial request. Technical validation MAY enforce syntax, tool arguments,
+and choices frozen in typed algorithm fields.
+
+#### Scenario: Keep future heuristic checks nonblocking
+
+- **WHEN** a heuristic compares requested and generated behavior
+- **THEN** any future heuristic comparison between the request and generated
+  behavior SHALL be a nonblocking user-facing warning with an option to
+  regenerate, not an authoring failure.
 
 #### Scenario: Semantic mismatch is not a technical validation error
 
@@ -287,10 +330,20 @@ distinguish tool-level page selection from presentation selection; the tool
 returns only one page. Call, plan, and assembly validation SHALL require the
 call arguments to match the frozen selection, including the current runtime
 seed when `seeded_random` is chosen. This contract SHALL NOT infer the mode
-by scanning words in the user's request. Seeded candidate selection SHALL
-remain deterministic for a given seed while avoiding a fixed search-result
-index across an exact hourly seed interval. Earlier checkpoints without a
-selection mode SHALL remain readable.
+by scanning words in the user's request.
+
+#### Scenario: Select a candidate with an hourly seed
+
+- **WHEN** the page tool uses seeded candidate selection
+- **THEN** seeded candidate selection SHALL remain deterministic for a given
+  seed while avoiding a fixed search-result index across an exact hourly seed
+  interval.
+
+#### Scenario: Read older algorithm checkpoints
+
+- **WHEN** an earlier algorithm checkpoint is restored
+- **THEN** earlier checkpoints without a selection mode SHALL remain
+  readable.
 
 #### Scenario: A random card cannot repair first-page tool selection
 
@@ -328,15 +381,20 @@ diagnostics or automatically shared.
 
 ### Requirement: Concise result contract for render authoring
 
-The render-authoring stage SHALL receive application-owned helper instructions
-and a compact, schema-derived catalog of result field paths and types for its
-selected tools. It SHALL NOT need to combine raw outcome-envelope syntax with
-the complete tool output JSON Schema. The catalog SHALL retain the alias and
-the item fields needed to render selected data; full tool schemas remain
-authoritative for validation and dispatch.
-The render context SHALL identify `outcomes` as a plain object keyed by alias,
-show the success/failure entry shapes, and distinguish passing the complete
-object to `collectionCard` from passing one selected entry.
+The render-authoring stage SHALL receive application-owned helper
+instructions and a compact, schema-derived catalog of result field paths and
+types for its selected tools. It SHALL NOT need to combine raw
+outcome-envelope syntax with the complete tool output JSON Schema. The
+catalog SHALL retain the alias and the item fields needed to render selected
+data; full tool schemas remain authoritative for validation and dispatch.
+
+#### Scenario: Describe the outcome envelope for render authoring
+
+- **WHEN** the application builds the render-stage context
+- **THEN** the render context SHALL identify `outcomes` as a plain object
+  keyed by alias, show the success/failure entry shapes, and distinguish
+  passing the complete object to `collectionCard` from passing one selected
+  entry.
 
 #### Scenario: Author a Wikipedia events card
 
@@ -370,16 +428,27 @@ object to `collectionCard` from passing one selected entry.
 ### Requirement: Progressive authoring capability disclosure
 
 The feasibility stage SHALL see a compact catalog of available tools. After
-tool selection, the algorithm stage SHALL see only selected tool contracts and
-short render-capability descriptions, and SHALL select a render capability.
-The feasibility catalog SHALL describe each tool's relevant input/output
-limits without giving detailed instructions for an unselected tool.
-Feasibility SHALL distinguish unavailable source data from rendering logic:
-filtering or conditional display that the bounded custom renderer can perform
-SHALL NOT be rejected merely because a collection card cannot perform it.
-The render stage SHALL receive the detailed contract for only that selected
-capability. Existing algorithm checkpoints without a render-capability choice
-SHALL continue through the legacy JavaScript source path.
+tool selection, the algorithm stage SHALL see only selected tool contracts
+and short render-capability descriptions, and SHALL select a render
+capability.
+
+#### Scenario: Distinguish feasibility from presentation
+
+- **WHEN** the feasibility stage evaluates a request
+- **THEN** the feasibility catalog SHALL describe each tool's relevant
+  input/output limits without giving detailed instructions for an unselected
+  tool. Feasibility SHALL distinguish unavailable source data from rendering
+  logic: filtering or conditional display that the bounded custom renderer
+  can perform SHALL NOT be rejected merely because a collection card cannot
+  perform it.
+
+#### Scenario: Disclose the selected render contract
+
+- **WHEN** authoring enters the render stage
+- **THEN** the render stage SHALL receive the detailed contract for only that
+  selected capability. Existing algorithm checkpoints without a
+  render-capability choice SHALL continue through the legacy JavaScript
+  source path.
 
 #### Scenario: Distinguish query search from date-only events
 
@@ -455,16 +524,25 @@ SHALL continue through the legacy JavaScript source path.
 
 The application SHALL let a user ask an explicitly verified installed local
 model to create or edit an in-app widget in a dedicated authoring flow. The
-application SHALL expose a bounded sequence of isolated, validated model stages for
-feasibility/capability selection, typed algorithm design, JavaScript function
-generation, orchestration, presentation, validation, and deterministic
-assembly. Each stage SHALL receive only the bounded non-secret context and
-previously validated artifacts required for its objective.
+application SHALL expose a bounded sequence of isolated, validated model
+stages for feasibility/capability selection, typed algorithm design,
+JavaScript function generation, orchestration, presentation, validation, and
+deterministic assembly.
 
-The bounded context SHALL state whether the dedicated flow is creating or
-editing a widget and SHALL define the user's instruction as the desired widget
-behavior/content. The application SHALL NOT require the user to repeat the
-current UI operation or the word "widget" in that instruction.
+#### Scenario: Limit the context for each stage
+
+- **WHEN** the application prepares a model stage
+- **THEN** each stage SHALL receive only the bounded non-secret context and
+  previously validated artifacts required for its objective.
+
+#### Scenario: Interpret the instruction within the current authoring operation
+
+- **WHEN** the user submits an instruction in the dedicated flow
+- **THEN** the bounded context SHALL state whether the dedicated flow is
+  creating or editing a widget and SHALL define the user's instruction as the
+  desired widget behavior/content. The application SHALL NOT require the user
+  to repeat the current UI operation or the word "widget" in that
+  instruction.
 
 #### Scenario: Propose a new widget
 
@@ -498,32 +576,53 @@ current UI operation or the word "widget" in that instruction.
 ### Requirement: Validate feasibility and a typed algorithm before code
 
 For new schema-version-3 sessions, the first stage SHALL return exactly one
-`outcome`, one bounded outcome-dependent `message`, and the minimum registered
-tool IDs; its model-facing schema and artifact SHALL NOT include a periodic
-interval. Earlier session versions SHALL retain their original four-field
-feasibility contract and schedule semantics. The application SHALL derive protocol metadata,
-enablement, eligible registered tool versions, deterministic runtime grants,
-allowlisted presentation grants, and terminal normalization from checked-in
-policy. For an achievable request, a later stage SHALL return a bounded typed
-acyclic algorithm whose steps and dependencies distinguish runtime inputs,
-independent planned tool calls, transformations, and the final presentation
-objective. The application SHALL validate both artifacts before requesting
-JavaScript.
+`outcome`, one bounded outcome-dependent `message`, and the minimum
+registered tool IDs; its model-facing schema and artifact SHALL NOT include
+a periodic interval.
 
-Tool identity SHALL be authoritative only for a `tool_call` step. The
-application SHALL resolve that ID to the exact registered version already
-frozen by feasibility and SHALL NOT ask the model to repeat a contract version.
-It SHALL accept and discard legacy `contractVersion` wire values without
-granting authority, while continuing to reject unknown fields, invented tool
-IDs, and capability expansion on actual tool calls.
+#### Scenario: Preserve earlier feasibility formats
 
-Per-step runtime grants SHALL NOT be a model decision. The application SHALL
-derive runtime authority exclusively from the validated feasibility envelope
-and registered contracts, SHALL omit `runtimeInputs` from the algorithm capture
-schema and normalized artifact, and MAY accept and discard that field from
-legacy wire artifacts without granting any capability. Tool metadata SHALL be
-required only for `tool_call` steps; its omission from other step kinds SHALL
-not invalidate the algorithm.
+- **WHEN** an earlier session version is restored
+- **THEN** earlier session versions SHALL retain their original four-field
+  feasibility contract and schedule semantics.
+
+#### Scenario: Derive authority from policy
+
+- **WHEN** the application validates a feasibility artifact
+- **THEN** the application SHALL derive protocol metadata, enablement,
+  eligible registered tool versions, deterministic runtime grants,
+  allowlisted presentation grants, and terminal normalization from checked-in
+  policy.
+
+#### Scenario: Validate the typed algorithm
+
+- **WHEN** feasibility finds an achievable request
+- **THEN** for an achievable request, a later stage SHALL return a bounded
+  typed acyclic algorithm whose steps and dependencies distinguish runtime
+  inputs, independent planned tool calls, transformations, and the final
+  presentation objective. The application SHALL validate both artifacts
+  before requesting JavaScript.
+
+#### Scenario: Resolve tool identity and legacy versions
+
+- **WHEN** the application validates algorithm tool metadata
+- **THEN** tool identity SHALL be authoritative only for a `tool_call` step.
+  The application SHALL resolve that ID to the exact registered version
+  already frozen by feasibility and SHALL NOT ask the model to repeat a
+  contract version. It SHALL accept and discard legacy `contractVersion` wire
+  values without granting authority, while continuing to reject unknown
+  fields, invented tool IDs, and capability expansion on actual tool calls.
+
+#### Scenario: Derive runtime grants from feasibility
+
+- **WHEN** an algorithm artifact is captured or loaded
+- **THEN** per-step runtime grants SHALL NOT be a model decision. The
+  application SHALL derive runtime authority exclusively from the validated
+  feasibility envelope and registered contracts, SHALL omit `runtimeInputs`
+  from the algorithm capture schema and normalized artifact, and MAY accept
+  and discard that field from legacy wire artifacts without granting any
+  capability. Tool metadata SHALL be required only for `tool_call` steps; its
+  omission from other step kinds SHALL not invalidate the algorithm.
 
 #### Scenario: Derive the frozen tool version
 
@@ -580,16 +679,25 @@ values from `outcome` and `message`.
 
 ### Requirement: Recover the device between model generations
 
-Each user-authorized stage or retry SHALL begin with the model unloaded, await a
-bounded stable temperature-and-memory gate, and load the model with the fixed
-authoring inference configuration. After persisting that attempt outcome, the
-application SHALL unload the model before any next validated stage begins.
-Unload, wait, and replacement publication SHALL be serialized with model
-lifecycle transitions. Native ownership transfer SHALL remain non-cancellable,
-the wait SHALL remain
-cancellable, and the UI plus sanitized lifecycle telemetry SHALL expose the
-recovery and reload phases. The application SHALL NOT recover again for
-terminal `unachievable` or `needs_clarification` outcomes.
+Each user-authorized stage or retry SHALL begin with the model unloaded,
+await a bounded stable temperature-and-memory gate, and load the model with
+the fixed authoring inference configuration. After persisting that attempt
+outcome, the application SHALL unload the model before any next validated
+stage begins.
+
+#### Scenario: Serialize recovery and model ownership
+
+- **WHEN** the engine unloads, waits, or publishes a replacement session
+- **THEN** unload, wait, and replacement publication SHALL be serialized with
+  model lifecycle transitions. Native ownership transfer SHALL remain
+  non-cancellable, the wait SHALL remain cancellable, and the UI plus
+  sanitized lifecycle telemetry SHALL expose the recovery and reload phases.
+
+#### Scenario: End recovery after a terminal feasibility outcome
+
+- **WHEN** feasibility completes with `unachievable` or `needs_clarification`
+- **THEN** the application SHALL NOT recover again for terminal
+  `unachievable` or `needs_clarification` outcomes.
 
 #### Scenario: Start each later generation from a recovered model session
 
@@ -650,21 +758,29 @@ terminal `unachievable` or `needs_clarification` outcomes.
 ### Requirement: Generate and validate dynamic JavaScript by responsibility
 
 For every validated planned tool call, the model SHALL generate one bounded
-named JavaScript function that receives only the deterministic runtime stdlib
-snapshot and declared inputs and returns one semantic call for the fixed
-registered tool/version. The application SHALL derive the short `plan`
-orchestrator deterministically from accepted call functions; a separate model
-stage SHALL generate the `render` function. The application SHALL syntax-check and
-execute each fragment with synthetic normal/boundary fixtures, validate tool
-arguments and presentation output against current contracts, and accept no
-fragment that uses undeclared inputs or capabilities.
+named JavaScript function that receives only the deterministic runtime
+stdlib snapshot and declared inputs and returns one semantic call for the
+fixed registered tool/version. The application SHALL derive the short `plan`
+orchestrator deterministically from accepted call functions; a separate
+model stage SHALL generate the `render` function.
 
-The bounded program API context SHALL map natural requests for a random,
-varied, shuffled, or selected item from a bounded list, including equivalent
-supported user-language terms, to the `seed` runtime grant and
-`runtime.seededIndex(length)`. It SHALL state that `Math.random` is unavailable,
-that a fresh execution may select a different item, and that the same runtime
-snapshot must reproduce the same index.
+#### Scenario: Validate generated JavaScript against synthetic fixtures
+
+- **WHEN** the application evaluates a generated JavaScript fragment
+- **THEN** the application SHALL syntax-check and execute each fragment with
+  synthetic normal/boundary fixtures, validate tool arguments and
+  presentation output against current contracts, and accept no fragment that
+  uses undeclared inputs or capabilities.
+
+#### Scenario: Describe bounded deterministic variation
+
+- **WHEN** the application prepares the bounded program API context
+- **THEN** the bounded program API context SHALL map natural requests for a
+  random, varied, shuffled, or selected item from a bounded list, including
+  equivalent supported user-language terms, to the `seed` runtime grant and
+  `runtime.seededIndex(length)`. It SHALL state that `Math.random` is
+  unavailable, that a fresh execution may select a different item, and that
+  the same runtime snapshot must reproduce the same index.
 
 #### Scenario: Translate natural variation safely
 
@@ -702,13 +818,18 @@ snapshot must reproduce the same index.
 ### Requirement: Assemble deterministically and repair only the failing stage
 
 The application SHALL assemble the final source from exact accepted source
-fragments in a fixed application-owned order and SHALL perform
-a complete synthetic dry-run of the exact package before preview. A later model
-round MUST NOT rewrite accepted fragments. Each user-authorized stage attempt
-SHALL have checked-in artifact-size and timeout limits; manual stage retries SHALL have no fixed count limit. A
-repair SHALL require an explicit user action, remain scoped to the failed stage,
-and never expand the frozen
-capability envelope or rewrite an accepted checkpoint.
+fragments in a fixed application-owned order and SHALL perform a complete
+synthetic dry-run of the exact package before preview. A later model round
+MUST NOT rewrite accepted fragments.
+
+#### Scenario: Bound an attempt and limit the scope of repairs
+
+- **WHEN** the user authorizes a stage attempt or repair
+- **THEN** each user-authorized stage attempt SHALL have checked-in
+  artifact-size and timeout limits; manual stage retries SHALL have no fixed
+  count limit. A repair SHALL require an explicit user action, remain scoped
+  to the failed stage, and never expand the frozen capability envelope or
+  rewrite an accepted checkpoint.
 
 #### Scenario: Repair a rejected fragment
 
@@ -787,13 +908,18 @@ capability envelope or rewrite an accepted checkpoint.
 
 ### Requirement: Validate before preview or persistence
 
-Every stage artifact and the exact assembled package SHALL pass strict schema,
-source/package, frozen-capability, tool/version, schedule, presentation,
-provenance, and resource validation before the draft can be confirmed.
-Before final confirmation, authoring MUST NOT execute a production tool,
-contact a provider, persist a confirmed widget revision, register work, or
-activate a widget. Bounded candidates, failures, and accepted checkpoints MAY
-be persisted only in the private transient authoring session.
+Every stage artifact and the exact assembled package SHALL pass strict
+schema, source/package, frozen-capability, tool/version, schedule,
+presentation, provenance, and resource validation before the draft can be
+confirmed. Before final confirmation, authoring MUST NOT execute a
+production tool, contact a provider, persist a confirmed widget revision,
+register work, or activate a widget.
+
+#### Scenario: Keep pre-confirmation records transient
+
+- **WHEN** the application persists authoring data before confirmation
+- **THEN** bounded candidates, failures, and accepted checkpoints MAY be
+  persisted only in the private transient authoring session.
 
 #### Scenario: Preview a valid proposal
 
@@ -821,21 +947,29 @@ be persisted only in the private transient authoring session.
 
 ### Requirement: Observable cancellable authoring progress
 
-The foreground authoring UI SHALL expose the active bounded stage, call-function
-index/count when applicable, validation activity, and repair attempt/count. It
-SHALL permit cancellation throughout generation and validation without
-presenting intermediate source as a confirmable draft.
+The foreground authoring UI SHALL expose the active bounded stage,
+call-function index/count when applicable, validation activity, and repair
+attempt/count. It SHALL permit cancellation throughout generation and
+validation without presenting intermediate source as a confirmable draft.
 
-Debug runtime diagnostics SHALL emit sanitized process-local lifecycle events
-that distinguish engine initialization/reuse, conversation creation/reuse,
-request submission, first/terminal callback, cancellation, close, cleanup, and
-overlapping active generations. The events SHALL include bounded timing plus
-available thread-count, RSS, swap, total/native PSS, native/Java heap, available
-system memory, low-memory state, and thermal-status signals, and SHALL NOT
-include model paths or identifiers, prompts, generated content, tool arguments,
-exception messages, provider data, or stack traces. Disposed conversation
-tracking SHALL preserve identity-based idempotence without keeping discarded
-native wrappers strongly reachable.
+#### Scenario: Report sanitized model lifecycle signals
+
+- **WHEN** debug runtime diagnostics record an authoring attempt
+- **THEN** debug runtime diagnostics SHALL emit sanitized process-local
+  lifecycle events that distinguish engine initialization/reuse, conversation
+  creation/reuse, request submission, first/terminal callback, cancellation,
+  close, cleanup, and overlapping active generations. The events SHALL
+  include bounded timing plus available thread-count, RSS, swap, total/native
+  PSS, native/Java heap, available system memory, low-memory state, and
+  thermal-status signals, and SHALL NOT include model paths or identifiers,
+  prompts, generated content, tool arguments, exception messages, provider
+  data, or stack traces.
+
+#### Scenario: Release disposed native conversation wrappers
+
+- **WHEN** an already disposed conversation is tracked for cleanup
+- **THEN** disposed conversation tracking SHALL preserve identity-based
+  idempotence without keeping discarded native wrappers strongly reachable.
 
 #### Scenario: Show multi-round progress
 
@@ -946,15 +1080,20 @@ choose, repair, or reinterpret behavior.
 ### Requirement: Local private authoring data
 
 Authoring prompts, bounded stage candidates, rejected artifacts, accepted
-checkpoints, draft source, validation output, repair context, and model protocol
-SHALL remain local and app-private while a session is active and SHALL be
-excluded from backup. The
-dedicated authoring exchanges MUST NOT be added to normal Chat history,
-execution logs, sanitized diagnostics, analytics, or backups, and tool
-credentials MUST NOT enter model context or stage fields. The only export
-exception SHALL be an explicitly confirmed raw sidecar for a user-initiated
-diagnostic in a debuggable build; it MUST remain unavailable in release builds
-and MUST NOT create an automatic upload or telemetry path.
+checkpoints, draft source, validation output, repair context, and model
+protocol SHALL remain local and app-private while a session is active and
+SHALL be excluded from backup. The dedicated authoring exchanges MUST NOT be
+added to normal Chat history, execution logs, sanitized diagnostics,
+analytics, or backups, and tool credentials MUST NOT enter model context or
+stage fields.
+
+#### Scenario: Export a raw diagnostic only by explicit confirmation
+
+- **WHEN** the user requests a raw authoring diagnostic
+- **THEN** the only export exception SHALL be an explicitly confirmed raw
+  sidecar for a user-initiated diagnostic in a debuggable build; it MUST
+  remain unavailable in release builds and MUST NOT create an automatic
+  upload or telemetry path.
 
 #### Scenario: Finish an authoring attempt
 
@@ -977,31 +1116,47 @@ and MUST NOT create an automatic upload or telemetry path.
 
 ### Requirement: Durable stage checkpoints and attempts
 
-The application SHALL persist a versioned authoring session, append-only stage
-attempts, and explicitly accepted checkpoints for feasibility, algorithm, every
-required call function, plan, and render. Each session SHALL freeze the user
-instruction, target widget identity when editing, selected model artifact,
-inference configuration, authoring protocol/schema versions, and relevant tool
-contract digest. Each checkpoint SHALL record an artifact digest and the exact
-accepted upstream digest on which it depends.
+The application SHALL persist a versioned authoring session, append-only
+stage attempts, and explicitly accepted checkpoints for feasibility,
+algorithm, every required call function, plan, and render.
 
-Only a completed and validated candidate accepted by the application-owned workflow SHALL
-become an authoritative checkpoint. Automatic acceptance SHALL match the completed attempt and session revision. Local assembly validation MAY run
-automatically after render is accepted but SHALL use only current, non-stale
-checkpoints.
+#### Scenario: Record session identity and dependency digests
 
-Protocol version and source-fragment identity/signature SHALL be derived from
-the session and current stage rather than requested from the model. The plan
-checkpoint SHALL be generated deterministically by the application from the
-accepted call-function order and SHALL NOT load or invoke the model. New call
-functions SHALL return only tool arguments; the application-owned plan SHALL
-add the frozen alias, tool id, and contract version. Previously accepted legacy
-envelopes and complete-call functions MAY be normalized for compatibility but
-SHALL NOT expand authority.
+- **WHEN** an authoring session or checkpoint is written
+- **THEN** each session SHALL freeze the user instruction, target widget
+  identity when editing, selected model artifact, inference configuration,
+  authoring protocol/schema versions, and relevant tool contract digest. Each
+  checkpoint SHALL record an artifact digest and the exact accepted upstream
+  digest on which it depends.
 
-Starting a previously pending stage or accepting a reviewable candidate MAY be presented
-as a manual Advance action. Acceptance SHALL remain the only transition that makes
-a candidate an authoritative checkpoint, and final widget confirmation SHALL stay explicit.
+#### Scenario: Accept only current validated candidates
+
+- **WHEN** a candidate is considered for acceptance or assembly
+- **THEN** only a completed and validated candidate accepted by the
+  application-owned workflow SHALL become an authoritative checkpoint.
+  Automatic acceptance SHALL match the completed attempt and session
+  revision. Local assembly validation MAY run automatically after render is
+  accepted but SHALL use only current, non-stale checkpoints.
+
+#### Scenario: Derive stage protocol and plan metadata locally
+
+- **WHEN** authoring processes a source-fragment or plan checkpoint
+- **THEN** protocol version and source-fragment identity/signature SHALL be
+  derived from the session and current stage rather than requested from the
+  model. The plan checkpoint SHALL be generated deterministically by the
+  application from the accepted call-function order and SHALL NOT load or
+  invoke the model. New call functions SHALL return only tool arguments; the
+  application-owned plan SHALL add the frozen alias, tool id, and contract
+  version. Previously accepted legacy envelopes and complete-call functions
+  MAY be normalized for compatibility but SHALL NOT expand authority.
+
+#### Scenario: Keep advance and acceptance distinct from confirmation
+
+- **WHEN** authoring offers manual advancement or candidate review
+- **THEN** starting a previously pending stage or accepting a reviewable
+  candidate MAY be presented as a manual Advance action. Acceptance SHALL
+  remain the only transition that makes a candidate an authoritative
+  checkpoint, and final widget confirmation SHALL stay explicit.
 
 #### Scenario: Successful attempt awaits acceptance
 
@@ -1038,23 +1193,30 @@ a candidate an authoritative checkpoint, and final widget confirmation SHALL sta
 
 ### Requirement: Inspectable safe execution details
 
-For every attempt, the application SHALL show the stage and revision, attempt
-kind and number, status, duration, captured byte count, controlled validation
-result, and bounded captured JSON or source when available. Captured content
-SHALL be rendered only as escaped plain text and SHALL NOT be executed,
-interpreted as rich content, sent to a provider, or treated as a capability
-grant merely because it is displayed or persisted.
+For every attempt, the application SHALL show the stage and revision,
+attempt kind and number, status, duration, captured byte count, controlled
+validation result, and bounded captured JSON or source when available.
+Captured content SHALL be rendered only as escaped plain text and SHALL NOT
+be executed, interpreted as rich content, sent to a provider, or treated as
+a capability grant merely because it is displayed or persisted.
 
-The user-visible record SHALL exclude chain-of-thought, reasoning tokens, full
-internal prompts, secrets, raw exception text, stack traces, model paths, and
-unbounded logs. If generation fails before a bounded artifact is captured, the
-application SHALL say that no artifact was available instead of fabricating or
-exposing unrelated content.
+#### Scenario: Bound and sanitize attempt details
 
-The stage summary SHALL initially show status, latest attempt outcome and
-duration, and total attempt count. The user SHALL be able to expand each stage
-to inspect every attempt and its inert captured response. Contextual actions
-SHALL appear immediately below their stage, outside the expanded detail.
+- **WHEN** the application shows an attempt record
+- **THEN** the user-visible record SHALL exclude chain-of-thought, reasoning
+  tokens, full internal prompts, secrets, raw exception text, stack traces,
+  model paths, and unbounded logs. If generation fails before a bounded
+  artifact is captured, the application SHALL say that no artifact was
+  available instead of fabricating or exposing unrelated content.
+
+#### Scenario: Separate the stage summary from attempt details
+
+- **WHEN** the user views or expands an authoring stage
+- **THEN** the stage summary SHALL initially show status, latest attempt
+  outcome and duration, and total attempt count. The user SHALL be able to
+  expand each stage to inspect every attempt and its inert captured response.
+  Contextual actions SHALL appear immediately below their stage, outside the
+  expanded detail.
 
 #### Scenario: Inspect a successful code stage
 
@@ -1086,27 +1248,44 @@ SHALL appear immediately below their stage, outside the expanded detail.
 
 ### Requirement: User-controlled retry and reprocessing
 
-Starting authoring SHALL authorize successive validated stages, but each explicit Retry SHALL authorize at most one repair generation for the failed stage. A
-failed stage SHALL expose Retry without a cumulative manual attempt limit. A
-retry SHALL receive only immutable accepted dependencies, the relevant checked-
-in contract, a controlled failure code, and the immediately preceding rejected
-artifact when a localized validation failure is actionable and the complete
-artifact fits a 2 KiB prompt-evidence bound and the stage input budget. This
-applies to every retry, not only the first. Source-envelope and render-execution
-repairs, generic schema failures, runtime failures, missing artifacts, timeouts,
-and oversized evidence SHALL omit the previous artifact.
-Every repair prompt SHALL include its monotonically increasing attempt number
-for the current stage as non-authoritative variation guidance. The attempt
-number SHALL NOT alter validated context, tool schema, or accepted dependencies.
-Retry SHALL NOT repeat a failed repair automatically.
+Starting authoring SHALL authorize successive validated stages, but each
+explicit Retry SHALL authorize at most one repair generation for the failed
+stage. A failed stage SHALL expose Retry without a cumulative manual attempt
+limit.
 
-An accepted stage or a successful unaccepted candidate SHALL expose Reprocess.
-Reprocessing SHALL create a new stage revision without overwriting any accepted
-checkpoint. If the replacement fails
-or is abandoned, the previous accepted checkpoint and descendants remain
-authoritative. If the user accepts a successful replacement, every transitive
-downstream checkpoint SHALL atomically become stale and SHALL be excluded from
-context construction, preview, and final assembly until regenerated.
+#### Scenario: Include only bounded actionable repair evidence
+
+- **WHEN** the user requests a retry
+- **THEN** a retry SHALL receive only immutable accepted dependencies, the
+  relevant checked- in contract, a controlled failure code, and the
+  immediately preceding rejected artifact when a localized validation failure
+  is actionable and the complete artifact fits a 2 KiB prompt-evidence bound
+  and the stage input budget. This applies to every retry, not only the
+  first. Source-envelope and render-execution repairs, generic schema
+  failures, runtime failures, missing artifacts, timeouts, and oversized
+  evidence SHALL omit the previous artifact.
+
+#### Scenario: Keep repair guidance non-authoritative
+
+- **WHEN** the application prepares a repair attempt
+- **THEN** every repair prompt SHALL include its monotonically increasing
+  attempt number for the current stage as non-authoritative variation
+  guidance. The attempt number SHALL NOT alter validated context, tool
+  schema, or accepted dependencies. Retry SHALL NOT repeat a failed repair
+  automatically.
+
+#### Scenario: Reprocess without invalidating the accepted graph prematurely
+
+- **WHEN** the user can reprocess an accepted stage or a successful
+  unaccepted candidate
+- **THEN** an accepted stage or a successful unaccepted candidate SHALL
+  expose Reprocess. Reprocessing SHALL create a new stage revision without
+  overwriting any accepted checkpoint. If the replacement fails or is
+  abandoned, the previous accepted checkpoint and descendants remain
+  authoritative. If the user accepts a successful replacement, every
+  transitive downstream checkpoint SHALL atomically become stale and SHALL be
+  excluded from context construction, preview, and final assembly until
+  regenerated.
 
 #### Scenario: Retry only the failed stage
 
@@ -1169,24 +1348,37 @@ context construction, preview, and final assembly until regenerated.
 
 ### Requirement: Normalized feasibility and actionable presentation validation
 
-For an achievable feasibility result, the model-facing contract SHALL request
-a concise display title of at most 80 characters. A non-blank overlong title
-SHALL be normalized deterministically by the application; a blank title SHALL
-remain invalid. The render contract SHALL enumerate exact node shapes, allowed
-tones, and explicit success, empty, and failed-outcome handling before payload
-access.
+For an achievable feasibility result, the model-facing contract SHALL
+request a concise display title of at most 80 characters. A non-blank
+overlong title SHALL be normalized deterministically by the application; a
+blank title SHALL remain invalid. The render contract SHALL enumerate exact
+node shapes, allowed tones, and explicit success, empty, and failed-outcome
+handling before payload access.
 
-Presentation validation SHALL expose bounded controlled categories for invalid
-node type, invalid fields, invalid tone, invalid link provenance, missing
-empty-result handling, and missing failed-outcome handling. It SHALL NOT expose
-raw JavaScript exceptions or generated content through those categories.
+#### Scenario: Expose only controlled presentation diagnostics
 
-The render request SHALL contain a stage-specific generic API contract. It SHALL
-describe outcomes as a plain JavaScript object accessed with bracket notation,
-forbid Map-style `get()`, and require aliases to be copied from `toolResults`.
-Generic contract examples SHALL NOT embed a concrete domain alias. Sandbox
-script failure, resource limit, and runtime unavailability SHALL remain
-distinct controlled categories from static source-envelope rejection.
+- **WHEN** the application detects a presentation validation failure
+- **THEN** presentation validation SHALL expose bounded controlled categories
+  for invalid node type, invalid fields, invalid tone, invalid link
+  provenance, missing empty-result handling, and missing failed-outcome
+  handling. It SHALL NOT expose raw JavaScript exceptions or generated
+  content through those categories.
+
+#### Scenario: Give the model the generic outcome contract
+
+- **WHEN** the application builds a render request
+- **THEN** the render request SHALL contain a stage-specific generic API
+  contract. It SHALL describe outcomes as a plain JavaScript object accessed
+  with bracket notation, forbid Map-style `get()`, and require aliases to be
+  copied from `toolResults`. Generic contract examples SHALL NOT embed a
+  concrete domain alias.
+
+#### Scenario: Distinguish runtime failures from static rejection
+
+- **WHEN** a script or source envelope fails validation or execution
+- **THEN** sandbox script failure, resource limit, and runtime unavailability
+  SHALL remain distinct controlled categories from static source-envelope
+  rejection.
 
 #### Scenario: Long feasible message does not consume a repair
 
@@ -1224,14 +1416,17 @@ distinct controlled categories from static source-envelope rejection.
 Persisted authoring instructions, candidates, rejected artifacts, validation
 results, and checkpoints SHALL remain in app-private local storage, SHALL be
 excluded from backup, normal Chat history, execution logs, analytics, and
-automatic upload, and SHALL obey checked-in size limits. Tool credentials and
-provider results SHALL NOT enter persisted authoring stage data.
+automatic upload, and SHALL obey checked-in size limits. Tool credentials
+and provider results SHALL NOT enter persisted authoring stage data.
 
-Final widget confirmation SHALL remain a separate explicit action after current
-checkpoints pass exact assembly validation and preview. Confirming SHALL persist
-the normalized widget revision and remove the transient authoring session;
-discarding SHALL remove the transient session without creating or changing a
-widget.
+#### Scenario: Confirm or discard the draft explicitly
+
+- **WHEN** the user reaches the preview or discards the session
+- **THEN** final widget confirmation SHALL remain a separate explicit action
+  after current checkpoints pass exact assembly validation and preview.
+  Confirming SHALL persist the normalized widget revision and remove the
+  transient authoring session; discarding SHALL remove the transient session
+  without creating or changing a widget.
 
 #### Scenario: Workflow approval is not widget consent
 
@@ -1370,7 +1565,20 @@ Before sampling the device-state recovery gate for a model-authored stage or ret
 
 ### Requirement: Derive a direct top-ranked web-content card
 
-For a request explicitly asking for the best or first web result and requiring only `web_search_content@1`, the application SHALL interpret best as the provider's highest-ranked result and require a single-result collection card without a post-result transform. It SHALL derive the fixed render program locally using the first result's title, bounded excerpt, and result-proven canonical HTTPS URL. Other search transformations SHALL continue through the custom-source capability. Previously accepted custom-source checkpoints SHALL not be silently rewritten.
+For a request explicitly asking for the best or first web result and
+requiring only `web_search_content@1`, the application SHALL interpret best
+as the provider's highest-ranked result and require a single-result
+collection card without a post-result transform. It SHALL derive the fixed
+render program locally using the first result's title, bounded excerpt, and
+result-proven canonical HTTPS URL.
+
+#### Scenario: Preserve custom-source search behavior
+
+- **WHEN** the request requires another transform or already has an accepted
+  custom-source checkpoint
+- **THEN** other search transformations SHALL continue through the
+  custom-source capability. Previously accepted custom-source checkpoints
+  SHALL not be silently rewritten.
 
 #### Scenario: Best result from a ranked search
 
@@ -1404,7 +1612,18 @@ When a user explicitly requests that the year of a `wikipedia_on_this_day@1` eve
 
 ### Requirement: Derive a direct selected-page card for Wikipedia page summaries
 
-When a single-step algorithm chooses `collection_card` with `wikipedia_pages@2`, authoring SHALL derive the render mapping locally from the selected page's `title`, full `extract`, and `canonicalUrl`. The card SHALL select `pages[0]`, because this tool version already returns one page selected by the frozen call arguments. The resumable and single-shot pipelines SHALL use the same mapping without loading the model for the render stage. Other tool versions and custom presentation algorithms SHALL retain their existing paths.
+When a single-step algorithm chooses `collection_card` with
+`wikipedia_pages@2`, authoring SHALL derive the render mapping locally from
+the selected page's `title`, full `extract`, and `canonicalUrl`. The card
+SHALL select `pages[0]`, because this tool version already returns one page
+selected by the frozen call arguments.
+
+#### Scenario: Preserve rendering paths across pipelines
+
+- **WHEN** a widget render stage is ready to run
+- **THEN** the resumable and single-shot pipelines SHALL use the same mapping
+  without loading the model for the render stage. Other tool versions and
+  custom presentation algorithms SHALL retain their existing paths.
 
 #### Scenario: Random page about a topic
 
@@ -1418,7 +1637,32 @@ When a single-step algorithm chooses `collection_card` with `wikipedia_pages@2`,
 
 ### Requirement: Select refresh cadence in a dedicated authoring stage
 
-For new schema-version-3 authoring sessions, achievable feasibility SHALL advance to a distinct schedule stage before algorithm generation. Only that stage SHALL receive the seven new-choice intervals of 1, 2, 4, 6, 8, 12, and 24 hours; an editing session MAY also retain its current interval. It SHALL also offer no-periodic-refresh and return exactly one permitted choice. It SHALL select the closest offered cadence when a requested cadence is not exactly supported, without introducing a frequency-specific clarification outcome. The accepted schedule artifact SHALL be authoritative for the draft; feasibility SHALL neither request nor return a periodic interval. Existing schema-version-1 sessions SHALL retain their original stage path and schedule meaning; schema-version-2 sessions SHALL retain the separate schedule stage and their four-field feasibility artifact with a null interval.
+For new schema-version-3 authoring sessions, achievable feasibility SHALL
+advance to a distinct schedule stage before algorithm generation.
+
+#### Scenario: Offer supported refresh choices in the schedule stage
+
+- **WHEN** the schedule stage evaluates a cadence
+- **THEN** only that stage SHALL receive the seven new-choice intervals of 1,
+  2, 4, 6, 8, 12, and 24 hours; an editing session MAY also retain its
+  current interval. It SHALL also offer no-periodic-refresh and return
+  exactly one permitted choice. It SHALL select the closest offered cadence
+  when a requested cadence is not exactly supported, without introducing a
+  frequency-specific clarification outcome.
+
+#### Scenario: Use the accepted schedule as the draft authority
+
+- **WHEN** a schema-version-3 draft is assembled
+- **THEN** the accepted schedule artifact SHALL be authoritative for the
+  draft; feasibility SHALL neither request nor return a periodic interval.
+
+#### Scenario: Preserve earlier schedule schemas
+
+- **WHEN** a version 1 or version 2 session is resumed
+- **THEN** existing schema-version-1 sessions SHALL retain their original
+  stage path and schedule meaning; schema-version-2 sessions SHALL retain the
+  separate schedule stage and their four-field feasibility artifact with a
+  null interval.
 
 #### Scenario: Four updates per day
 
@@ -1461,17 +1705,23 @@ The widget detail screen SHALL offer a numeric whole-hour field accepting every 
 
 ### Requirement: Separate random item presentation from algorithm data operations
 
-The algorithm objective, validated context, and capture schema SHALL distinguish
-the `steps[].kind` data-operation values from `renderCapability` presentation
-values. Selecting one unfiltered item from a single returned result array,
-whether first or seeded-random, SHALL be described as a `collection_card`
-presentation choice without an additional post-call algorithm step. The later
-declarative card artifact SHALL select `first` or `seeded_random` as requested.
-The model SHALL NOT be instructed to use `custom_source` as a step kind, and an
-invalid-algorithm repair SHALL restate this distinction. Actual post-result
-filtering, comparison, or conditional presentation MAY use the `custom_source`
-render capability and the necessary typed data-operation steps. Tool-call
-`selectionMode` SHALL remain limited to tools whose contract supports it.
+The algorithm objective, validated context, and capture schema SHALL
+distinguish the `steps[].kind` data-operation values from `renderCapability`
+presentation values. Selecting one unfiltered item from a single returned
+result array, whether first or seeded-random, SHALL be described as a
+`collection_card` presentation choice without an additional post-call
+algorithm step. The later declarative card artifact SHALL select `first` or
+`seeded_random` as requested.
+
+#### Scenario: Keep custom presentation separate from data-operation kinds
+
+- **WHEN** the application constructs an algorithm or repair prompt
+- **THEN** the model SHALL NOT be instructed to use `custom_source` as a step
+  kind, and an invalid-algorithm repair SHALL restate this distinction.
+  Actual post-result filtering, comparison, or conditional presentation MAY
+  use the `custom_source` render capability and the necessary typed
+  data-operation steps. Tool-call `selectionMode` SHALL remain limited to
+  tools whose contract supports it.
 
 #### Scenario: One random web result
 
@@ -1487,7 +1737,24 @@ render capability and the necessary typed data-operation steps. Tool-call
 
 ### Requirement: Keep algorithm prompt surfaces aligned with one typed contract
 
-The algorithm capture schema SHALL derive step-kind and render-capability values from the accepted domain types. The validated context SHALL express direct-item, direct-list, and processed-result routing from a single typed presentation catalog rather than conflicting free-text instructions. The controlled algorithm repair SHALL use the same catalog and SHALL continue to distinguish step kinds from presentation capabilities. This internal contract SHALL NOT add a model response field or increase the representative initial algorithm input beyond its pre-change size.
+The algorithm capture schema SHALL derive step-kind and render-capability
+values from the accepted domain types. The validated context SHALL express
+direct-item, direct-list, and processed-result routing from a single typed
+presentation catalog rather than conflicting free-text instructions.
+
+#### Scenario: Reuse the presentation catalog during repairs
+
+- **WHEN** the application issues a controlled algorithm repair
+- **THEN** the controlled algorithm repair SHALL use the same catalog and
+  SHALL continue to distinguish step kinds from presentation capabilities.
+
+#### Scenario: Preserve schema and input size
+
+- **WHEN** the application uses the catalog to build the initial algorithm
+  prompt
+- **THEN** this internal contract SHALL NOT add a model response field or
+  increase the representative initial algorithm input beyond its pre-change
+  size.
 
 #### Scenario: Random direct item
 

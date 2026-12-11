@@ -10,12 +10,17 @@ constrained presentation output without granting ambient application access.
 ### Requirement: Versioned widget program package
 
 The application SHALL accept a widget program only as a strict package whose
-JSON manifest declares a supported manifest schema version, script language and
-API version, entrypoints, requested capabilities, requested resource limits,
-and the SHA-256 digest of its separately stored UTF-8 source. The application
-SHALL reject unsupported versions, missing or additional manifest fields,
-malformed or oversized content, invalid identifiers, and source whose digest
-does not match before evaluating any code.
+JSON manifest declares a supported manifest schema version, script language
+and API version, entrypoints, requested capabilities, requested resource
+limits, and the SHA-256 digest of its separately stored UTF-8 source.
+
+#### Scenario: Reject an invalid package before execution
+
+- **WHEN** a package fails validation
+- **THEN** the application SHALL reject unsupported versions, missing or
+  additional manifest fields, malformed or oversized content, invalid
+  identifiers, and source whose digest does not match before evaluating any
+  code.
 
 #### Scenario: Accept a supported intact package
 
@@ -82,12 +87,18 @@ singletons.
 Time, timezone, locale, and optional pseudo-randomness SHALL be supplied
 explicitly as immutable execution inputs through a versioned deterministic
 runtime standard library. Kotlin SHALL construct one fresh snapshot for each
-manual, background, preview, and authoring dry-run execution. A helper such as
-`runtime.currentLocalDateTime()` SHALL return values from that snapshot and
-MUST NOT read a QuickJS or host wall clock. Hidden wall-clock access, including
-ambient `Date.now()`, and ambient randomness MUST NOT be available; a replay
-with the same program, grant, context, seed, tool results, and history input
-SHALL produce the same tool plan and presentation result.
+manual, background, preview, and authoring dry-run execution.
+
+#### Scenario: Prevent ambient time and randomness
+
+- **WHEN** a script reads execution time, selects an item, or replays an
+  execution
+- **THEN** a helper such as `runtime.currentLocalDateTime()` SHALL return
+  values from that snapshot and MUST NOT read a QuickJS or host wall clock.
+  Hidden wall-clock access, including ambient `Date.now()`, and ambient
+  randomness MUST NOT be available; a replay with the same program, grant,
+  context, seed, tool results, and history input SHALL produce the same tool
+  plan and presentation result.
 
 #### Scenario: Resolve the current local date
 
@@ -236,15 +247,24 @@ NOT persist it or create a user-visible widget.
 The runtime SHALL expose deterministic helpers to check one named outcome,
 read an array at an exact path relative to a successful tool payload, and
 construct a link node from an exact result URL path. It SHALL also offer a
-seeded array-item selector that returns null for failed or empty outcomes and
-otherwise returns the selected item and its exact path, plus a compact card
-constructor for strings and presentation nodes. For simple array cards, a
-single collection-card helper SHALL combine exact array/item field lookup,
-first-item or seeded selection, failed/empty fallback, text nodes, and result-proven link
-construction. Helpers SHALL accept only
-bounded aliases and paths, SHALL NOT perform recursive name searches or select
-the first matching type, and SHALL NOT expand script authority. The existing
-outcome object shape and direct access SHALL remain valid for stored programs.
+seeded array-item selector that returns null for failed or empty outcomes
+and otherwise returns the selected item and its exact path, plus a compact
+card constructor for strings and presentation nodes.
+
+#### Scenario: Build collection cards from bounded result paths
+
+- **WHEN** a script renders a simple collection card
+- **THEN** for simple array cards, a single collection-card helper SHALL
+  combine exact array/item field lookup, first-item or seeded selection,
+  failed/empty fallback, text nodes, and result-proven link construction.
+
+#### Scenario: Keep result helpers bounded and backward compatible
+
+- **WHEN** a script looks up a result or reads the outcome object
+- **THEN** helpers SHALL accept only bounded aliases and paths, SHALL NOT
+  perform recursive name searches or select the first matching type, and
+  SHALL NOT expand script authority. The existing outcome object shape and
+  direct access SHALL remain valid for stored programs.
 
 #### Scenario: Read one collection from multiple outcomes
 

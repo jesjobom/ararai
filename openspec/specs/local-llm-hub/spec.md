@@ -920,18 +920,28 @@ and all conversation sessions.
 
 ### Requirement: Simple Context Window Management
 
-The shared conversation coordinator SHALL project a contiguous suffix of recent
-eligible persisted user turns using a context budget based on the selected
-model's configured context size, independently of whether the new turn
-originates in normal Chat or Voice Chat. It SHALL keep the system instruction,
-current user turn, and configured output reserve outside the droppable history.
-A historical user turn and its associated assistant response, when present,
-SHALL be included or omitted together. Exclusion from the projected context
-SHALL NOT delete or modify canonical conversation messages.
-The approximate input budget SHALL reserve an additional 10% of the configured
-context capacity beyond the configured output reserve. This headroom reduces
-estimation error but does not guarantee that native tokenization, tool schemas,
-or generation will fit.
+The shared conversation coordinator SHALL project a contiguous suffix of
+recent eligible persisted user turns using a context budget based on the
+selected model's configured context size, independently of whether the new
+turn originates in normal Chat or Voice Chat. It SHALL keep the system
+instruction, current user turn, and configured output reserve outside the
+droppable history.
+
+#### Scenario: Keep projected turns whole without changing stored history
+
+- **WHEN** a historical turn is included or omitted
+- **THEN** a historical user turn and its associated assistant response, when
+  present, SHALL be included or omitted together. Exclusion from the
+  projected context SHALL NOT delete or modify canonical conversation
+  messages.
+
+#### Scenario: Reserve estimation headroom
+
+- **WHEN** the coordinator calculates the approximate input budget
+- **THEN** the approximate input budget SHALL reserve an additional 10% of
+  the configured context capacity beyond the configured output reserve. This
+  headroom reduces estimation error but does not guarantee that native
+  tokenization, tool schemas, or generation will fit.
 
 #### Scenario: Long session prompt construction
 
@@ -3029,15 +3039,25 @@ measurements independent from conversational generation overrides.
 ### Requirement: Durable Incomplete Assistant Response
 
 The app SHALL distinguish a terminal assistant generation that contains
-reasoning but no usable final answer from a complete answer, cancellation, and
-failure. When runtime token counts suggest that the configured total context
-capacity was reached, it SHALL present this as a possibility rather than a
-confirmed stop reason; otherwise it SHALL not attribute an unreported cause.
-An assistant turn stopped by the user's cancellation SHALL retain a distinct
-cancelled status, not an incomplete-generation status.
-For a non-blank answer whose native cumulative token count is at or above the
-configured context limit, the app SHALL preserve the answer and distinguish a
-possible incomplete-output warning from a confirmed failure or cancellation.
+reasoning but no usable final answer from a complete answer, cancellation,
+and failure. When runtime token counts suggest that the configured total
+context capacity was reached, it SHALL present this as a possibility rather
+than a confirmed stop reason; otherwise it SHALL not attribute an unreported
+cause.
+
+#### Scenario: Preserve cancellation as a separate outcome
+
+- **WHEN** the user cancels an assistant turn
+- **THEN** an assistant turn stopped by the user's cancellation SHALL retain
+  a distinct cancelled status, not an incomplete-generation status.
+
+#### Scenario: Preserve answers at the context limit
+
+- **WHEN** a non-blank answer reaches or exceeds the configured context limit
+- **THEN** for a non-blank answer whose native cumulative token count is at
+  or above the configured context limit, the app SHALL preserve the answer
+  and distinguish a possible incomplete-output warning from a confirmed
+  failure or cancellation.
 
 #### Scenario: Generation ends after reasoning only
 
@@ -3211,13 +3231,18 @@ successful direct smoke test before that provider can be enabled.
 
 ### Requirement: Private Provider Credential Handling
 
-The application SHALL treat user-supplied provider tokens as secrets stored in
-app-private Android credential storage. Tokens MUST NOT be included in model
-context, conversation history, saved UI state, source metadata, logs,
-diagnostics, analytics, crash text, backups, or exports. The application SHALL
-distinguish an absent credential from unreadable encrypted data, SHALL NOT treat
-an unreadable credential as configured or enabled, and SHALL offer a safe path
-to replace it without revealing credential contents.
+The application SHALL treat user-supplied provider tokens as secrets stored
+in app-private Android credential storage. Tokens MUST NOT be included in
+model context, conversation history, saved UI state, source metadata, logs,
+diagnostics, analytics, crash text, backups, or exports.
+
+#### Scenario: Recover safely from unreadable credential data
+
+- **WHEN** the stored credential cannot be decrypted or is absent
+- **THEN** the application SHALL distinguish an absent credential from
+  unreadable encrypted data, SHALL NOT treat an unreadable credential as
+  configured or enabled, and SHALL offer a safe path to replace it without
+  revealing credential contents.
 
 #### Scenario: Restore provider configuration UI
 
@@ -3301,18 +3326,29 @@ a provider-neutral untrusted evidence envelope plus validated source metadata.
 
 ### Requirement: Bounded Attributable Web Evidence
 
-Each successful model-visible Chat `web_search` invocation SHALL return at most
-three distinct validated HTTPS sources and at most two focused excerpts per
-source. Its complete serialized success result SHALL fit a per-invocation
-character budget of `floor(effectiveContextTokens × 0.25) × 4`, where four
-characters per token is an accepted approximation. This budget SHALL apply to
-each call independently, including multiple calls in one user turn, and SHALL
-not be reduced according to estimated remaining context. The existing fixed
-1,800-character total and 500-character per-excerpt limits SHALL remain in
-effect for widget `web_search_content`, not as additional Chat evidence caps.
-Both consumers SHALL count source framing against their respective budgets and
-SHALL preserve provider, title, canonical URL, and retrieval time outside raw
-model text for source presentation.
+Each successful model-visible Chat `web_search` invocation SHALL return at
+most three distinct validated HTTPS sources and at most two focused excerpts
+per source. Its complete serialized success result SHALL fit a
+per-invocation character budget of `floor(effectiveContextTokens × 0.25) ×
+4`, where four characters per token is an accepted approximation.
+
+#### Scenario: Budget each Chat search independently
+
+- **WHEN** a Chat turn invokes web search
+- **THEN** this budget SHALL apply to each call independently, including
+  multiple calls in one user turn, and SHALL not be reduced according to
+  estimated remaining context.
+
+#### Scenario: Preserve widget budgets and source attribution
+
+- **WHEN** a Chat or widget search result is framed for consumption and
+  presentation
+- **THEN** the existing fixed 1,800-character total and 500-character
+  per-excerpt limits SHALL remain in effect for widget `web_search_content`,
+  not as additional Chat evidence caps. Both consumers SHALL count source
+  framing against their respective budgets and SHALL preserve provider,
+  title, canonical URL, and retrieval time outside raw model text for source
+  presentation.
 
 #### Scenario: Normalize an oversized successful provider response
 
@@ -3797,14 +3833,18 @@ of existing knowledge tools.
 ### Requirement: Optional local calculator tool
 
 The app SHALL offer an optional `calculator` tool that evaluates bounded
-mathematical expressions entirely on-device using the selected documented engine
-and returns a structured result to an eligible model.
+mathematical expressions entirely on-device using the selected documented
+engine and returns a structured result to an eligible model.
 
-The initial grammar SHALL be limited to decimal/scientific numeric literals,
-parentheses, unary signs, documented arithmetic operators, documented numeric
-functions, and the `pi` and `e` constants. Trigonometric inputs SHALL use radians.
-Variables, assignment, implicit multiplication, custom definitions, nonnumeric
-types, and non-allowlisted evaluator capabilities SHALL be rejected.
+#### Scenario: Limit local calculation to the documented grammar
+
+- **WHEN** the app evaluates a calculator expression
+- **THEN** the initial grammar SHALL be limited to decimal/scientific numeric
+  literals, parentheses, unary signs, documented arithmetic operators,
+  documented numeric functions, and the `pi` and `e` constants. Trigonometric
+  inputs SHALL use radians. Variables, assignment, implicit multiplication,
+  custom definitions, nonnumeric types, and non-allowlisted evaluator
+  capabilities SHALL be rejected.
 
 #### Scenario: Enable calculator for an eligible model
 
@@ -4628,21 +4668,31 @@ language SHALL apply to both the descriptive text and the appended date and time
 
 ### Requirement: Isolated widget-authoring model session
 
-The application SHALL start the versioned multi-round widget-authoring protocol
-only when the selected installed model explicitly declares the verified
-`widget_authoring_pipeline_v1` catalog capability. The historical
-`propose_widget` marker MUST NOT implicitly grant eligibility for this protocol.
-Each round SHALL use a fresh ephemeral local-model
-conversation, advertise exactly one bounded stage-specific capture tool, accept
-at most one call, and SHALL NOT advertise or execute normal Chat,
-knowledge/calculator, provider, or widget-execution tools. The loaded model
-workload may be reused across rounds, but conversation state MUST NOT be reused
-implicitly. Protocol v1 SHALL use the closed capture tools
-`submit_widget_feasibility`, `submit_widget_schedule`,
-`submit_widget_algorithm`, `submit_widget_call_function`,
-`submit_widget_plan_function`, `submit_widget_render_function`,
-`submit_widget_collection_card`, and `submit_widget_collection_list`; a repair SHALL reuse only the failed stage's
-tool and schema.
+The application SHALL start the versioned multi-round widget-authoring
+protocol only when the selected installed model explicitly declares the
+verified `widget_authoring_pipeline_v1` catalog capability. The historical
+`propose_widget` marker MUST NOT implicitly grant eligibility for this
+protocol.
+
+#### Scenario: Isolate each authoring round
+
+- **WHEN** the application starts a distinct authoring round
+- **THEN** each round SHALL use a fresh ephemeral local-model conversation,
+  advertise exactly one bounded stage-specific capture tool, accept at most
+  one call, and SHALL NOT advertise or execute normal Chat,
+  knowledge/calculator, provider, or widget-execution tools. The loaded model
+  workload may be reused across rounds, but conversation state MUST NOT be
+  reused implicitly.
+
+#### Scenario: Use the closed set of protocol v1 capture tools
+
+- **WHEN** an initial stage or repair round is configured
+- **THEN** protocol v1 SHALL use the closed capture tools
+  `submit_widget_feasibility`, `submit_widget_schedule`,
+  `submit_widget_algorithm`, `submit_widget_call_function`,
+  `submit_widget_plan_function`, `submit_widget_render_function`,
+  `submit_widget_collection_card`, and `submit_widget_collection_list`; a
+  repair SHALL reuse only the failed stage's tool and schema.
 
 #### Scenario: Start authorship with an eligible model
 

@@ -68,7 +68,20 @@ execution.
 
 ### Requirement: User-Controlled Tool Readiness
 
-The application SHALL distinguish a registered tool, consumer-specific user enablement, and operational readiness. MODEL/Chat and WIDGET enablement SHALL be persisted independently. Provider credentials and verification state MAY be shared by tools and eligible consumers using the same provider, but they SHALL NOT themselves enable a consumer or grant a widget revision permission. A tool requiring credentials or prior verification SHALL NOT become ready until those requirements are satisfied. A tool disabled for the requesting consumer SHALL NOT execute for that consumer, regardless of the other consumer's state.
+The application SHALL distinguish a registered tool, consumer-specific user
+enablement, and operational readiness. MODEL/Chat and WIDGET enablement
+SHALL be persisted independently. Provider credentials and verification
+state MAY be shared by tools and eligible consumers using the same provider,
+but they SHALL NOT themselves enable a consumer or grant a widget revision
+permission.
+
+#### Scenario: Enforce tool readiness at dispatch
+
+- **WHEN** a consumer requests a tool
+- **THEN** a tool requiring credentials or prior verification SHALL NOT
+  become ready until those requirements are satisfied. A tool disabled for
+  the requesting consumer SHALL NOT execute for that consumer, regardless of
+  the other consumer's state.
 
 #### Scenario: Keep a disabled tool unavailable
 
@@ -197,13 +210,19 @@ itself generate, render, persist, manage, or schedule widgets.
 
 ### Requirement: Structured Wikipedia pages tool
 
-The application SHALL register a stable versioned `wikipedia_pages` tool whose
-bounded semantic input contains only a search query and supported Wikipedia
-language and whose canonical result contains a bounded list of page title,
-plain-text extract, canonical HTTPS URL, language, and retrieval time. The tool
-SHALL be explicitly eligible for `MODEL` and `WIDGET`, reuse the
-application-owned Wikipedia transport and validation policy, and remain subject
-to user enablement, verified model capability, and shared dispatch.
+The application SHALL register a stable versioned `wikipedia_pages` tool
+whose bounded semantic input contains only a search query and supported
+Wikipedia language and whose canonical result contains a bounded list of
+page title, plain-text extract, canonical HTTPS URL, language, and retrieval
+time.
+
+#### Scenario: Apply platform policy to Wikipedia pages
+
+- **WHEN** a model or widget requests the registered tool
+- **THEN** the tool SHALL be explicitly eligible for `MODEL` and `WIDGET`,
+  reuse the application-owned Wikipedia transport and validation policy, and
+  remain subject to user enablement, verified model capability, and shared
+  dispatch.
 
 #### Scenario: Search Wikipedia for a model or widget
 
@@ -281,7 +300,19 @@ fixed application-owned official Wikipedia on-this-day endpoint.
 
 ### Requirement: Contextual Provider Configuration
 
-A credentialed tool SHALL offer a provider configuration action from each tool-management surface where the provider is relevant. Simple token configuration SHALL be possible in a dismissible, accessible dialog with masked input, verification, and explicit credential removal. The configuration UI SHALL be provider-specific rather than requiring every future provider to use a token or username/password form. A failed verification SHALL not replace a previously valid credential. Provider secrets SHALL remain subject to Private Tool Configuration regardless of the UI entry point.
+A credentialed tool SHALL offer a provider configuration action from each
+tool-management surface where the provider is relevant. Simple token
+configuration SHALL be possible in a dismissible, accessible dialog with
+masked input, verification, and explicit credential removal. The
+configuration UI SHALL be provider-specific rather than requiring every
+future provider to use a token or username/password form.
+
+#### Scenario: Protect credentials during provider configuration
+
+- **WHEN** the user opens provider configuration or verifies a credential
+- **THEN** a failed verification SHALL not replace a previously valid
+  credential. Provider secrets SHALL remain subject to Private Tool
+  Configuration regardless of the UI entry point.
 
 #### Scenario: Configure a token from widget tools
 
@@ -305,13 +336,18 @@ A credentialed tool SHALL offer a provider configuration action from each tool-m
 
 ### Requirement: Opt-in shared weather forecast tool
 
-The application SHALL offer a stable `weather_forecast@1` contract to eligible
-  models and managed widgets. MODEL and WIDGET enablement SHALL remain independent
-  and disabled by default. A request SHALL select a bounded time period and
-  require an explicit place name. The application SHALL resolve place names and
-retrieve only allowlisted current, hourly, and daily weather fields from
-Open-Meteo. It SHALL return bounded structured data with location, local time,
-units, retrieval time, source attribution, and controlled failure states.
+The application SHALL offer a stable `weather_forecast@1` contract to
+eligible models and managed widgets. MODEL and WIDGET enablement SHALL
+remain independent and disabled by default. A request SHALL select a bounded
+time period and require an explicit place name. The application SHALL
+resolve place names and retrieve only allowlisted current, hourly, and daily
+weather fields from Open-Meteo.
+
+#### Scenario: Bound the weather forecast response
+
+- **WHEN** the application handles a forecast request
+- **THEN** it SHALL return bounded structured data with location, local time,
+  units, retrieval time, source attribution, and controlled failure states.
 
 #### Scenario: Answer a current weather question
 
