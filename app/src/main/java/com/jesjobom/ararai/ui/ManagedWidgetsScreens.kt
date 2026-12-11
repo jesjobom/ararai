@@ -261,7 +261,7 @@ private fun WidgetListCard(
                     MaterialTheme.colorScheme.primary
                 },
             )
-            if (item.stale) Text(stringResource(R.string.widgets_stale), color = MaterialTheme.colorScheme.error)
+            WidgetRefreshFeedback(item.latestRun, item.stale)
             Text(
                 item.definition.lastSuccessAtMillis?.let {
                     stringResource(R.string.widgets_last_result, formatWidgetTimestamp(it))
@@ -470,13 +470,23 @@ private fun WidgetPresentationSection(
             Text(stringResource(R.string.widgets_weather_attribution))
         }
     }
-    if (state.stale) Text(stringResource(R.string.widgets_stale), color = MaterialTheme.colorScheme.error)
+    WidgetRefreshFeedback(state.latestRun, state.stale)
     state.presentationCompletedAtMillis?.let {
         Text(
             stringResource(R.string.widgets_last_result, formatWidgetTimestamp(it)),
             style = MaterialTheme.typography.bodySmall,
         )
     }
+}
+
+@Composable
+private fun WidgetRefreshFeedback(latestRun: WidgetRunRecord?, stale: Boolean) {
+    val message = when {
+        latestRun?.diagnostic == WidgetRunDiagnostic.ToolDisabled -> R.string.widgets_required_tool_disabled
+        stale -> R.string.widgets_stale
+        else -> return
+    }
+    Text(stringResource(message), color = MaterialTheme.colorScheme.error)
 }
 
 @Composable
@@ -720,6 +730,9 @@ internal fun WidgetSourceSection(source: String) {
 private fun WidgetRunOutcome.localizedName(): String = name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
 
 @Composable
-private fun WidgetRunDiagnostic.localizedName(): String = name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
+private fun WidgetRunDiagnostic.localizedName(): String = when (this) {
+    WidgetRunDiagnostic.ToolDisabled -> stringResource(R.string.widgets_required_tool_disabled)
+    else -> name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
+}
 
 private fun formatWidgetTimestamp(timestampMillis: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(timestampMillis))

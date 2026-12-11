@@ -314,6 +314,7 @@ private fun WidgetRuntimeFailureCode.disablesExecution(): Boolean = when (this) 
 private fun List<ApplicationToolRejection>.toRejectionDiagnostic(): WidgetRunDiagnostic? = when {
     isEmpty() -> null
     ApplicationToolRejection.Cancelled in this -> WidgetRunDiagnostic.Cancelled
+    ApplicationToolRejection.Disabled in this -> WidgetRunDiagnostic.ToolDisabled
     ApplicationToolRejection.TimedOut in this -> WidgetRunDiagnostic.ResourceLimit
     else -> WidgetRunDiagnostic.ToolUnavailable
 }

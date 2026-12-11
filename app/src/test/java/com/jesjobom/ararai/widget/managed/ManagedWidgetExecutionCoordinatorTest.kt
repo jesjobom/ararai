@@ -315,7 +315,7 @@ class ManagedWidgetExecutionCoordinatorTest {
             )
         }
         assertEquals(ManagedWidgetExecutionStatus.Completed, disabledCoordinator.execute(disabled.id))
-        assertEquals(WidgetRunDiagnostic.ToolUnavailable, store.listRuns(disabled.id).single().diagnostic)
+        assertEquals(WidgetRunDiagnostic.ToolDisabled, store.listRuns(disabled.id).single().diagnostic)
     }
 
     @Test

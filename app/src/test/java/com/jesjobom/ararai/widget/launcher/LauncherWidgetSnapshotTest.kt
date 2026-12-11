@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.jesjobom.ararai.widget.managed.ManagedWidgetDefinition
 import com.jesjobom.ararai.widget.managed.ManagedWidgetStatus
+import com.jesjobom.ararai.widget.managed.OfficialWidget
 import com.jesjobom.ararai.widget.managed.WidgetPresentationCache
 import com.jesjobom.ararai.widget.runtime.WidgetPresentationCodec
 import com.jesjobom.ararai.widget.runtime.WidgetPresentationNode
@@ -29,6 +30,27 @@ class LauncherWidgetSnapshotTest {
         )
         assertEquals("https://open-meteo.com/", snapshot.link?.url)
         assertTrue(snapshot.rows.any { it is LauncherWidgetRow.Link && it.value.url == "https://open-meteo.com/" })
+    }
+
+    @Test
+    fun `official weather keeps both cached city readings in the body`() {
+        val presentation = WidgetPresentationNode.Card(
+            WidgetPresentationNode.Column(
+                listOf(
+                    WidgetPresentationNode.Text("São Paulo · 22°C", "neutral"),
+                    WidgetPresentationNode.Text("Nova York · 10°C", "neutral"),
+                ),
+            ),
+        )
+        val snapshot = LauncherWidgetSnapshotProjector.project(
+            definition().copy(id = OfficialWidget.TwoCityWeather.id),
+            cache(presentation),
+            weatherAttribution = true,
+        )
+        assertEquals("", snapshot.headline)
+        assertEquals("São Paulo · 22°C\nNova York · 10°C", snapshot.body)
+        assertEquals(LauncherWidgetState.Ready, snapshot.state)
+        assertEquals("https://open-meteo.com/", snapshot.link?.url)
     }
 
     @Test

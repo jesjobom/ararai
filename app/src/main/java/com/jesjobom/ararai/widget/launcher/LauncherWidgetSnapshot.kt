@@ -3,6 +3,7 @@ package com.jesjobom.ararai.widget.launcher
 import com.jesjobom.ararai.knowledge.validWidgetExternalUrl
 import com.jesjobom.ararai.widget.managed.ManagedWidgetDefinition
 import com.jesjobom.ararai.widget.managed.ManagedWidgetStatus
+import com.jesjobom.ararai.widget.managed.OfficialWidget
 import com.jesjobom.ararai.widget.managed.WEATHER_ATTRIBUTION_URL
 import com.jesjobom.ararai.widget.managed.WidgetPresentationCache
 import com.jesjobom.ararai.widget.runtime.WidgetPresentationCodec
@@ -37,7 +38,9 @@ internal object LauncherWidgetSnapshotProjector {
         val usableCache = cache?.takeIf { it.revision <= definition.activeRevision }
         val presentation = usableCache
             ?.let { runCatching { WidgetPresentationCodec.decodeCached(it.presentationJson) }.getOrNull() }
-        val content = presentation?.let(::projectContent) ?: ProjectedContent("", "", null, emptyList())
+        val usesWidgetNameAsTitle = definition.id == OfficialWidget.TwoCityWeather.id
+        val content = presentation?.let { projectContent(it, usesWidgetNameAsTitle) }
+            ?: ProjectedContent("", "", null, emptyList())
         val hasContent = content.headline.isNotBlank() || content.body.isNotBlank() || content.link != null
         val state = projectState(definition, usableCache, hasContent)
         val attribution = if (hasContent && weatherAttribution) {
@@ -71,7 +74,7 @@ internal object LauncherWidgetSnapshotProjector {
         else -> LauncherWidgetState.Ready
     }
 
-    private fun projectContent(presentation: WidgetPresentationNode): ProjectedContent {
+    private fun projectContent(presentation: WidgetPresentationNode, usesWidgetNameAsTitle: Boolean): ProjectedContent {
         val rows = mutableListOf<LauncherWidgetRow>()
         var linkCount = 0
         for (node in presentation.leaves()) {
@@ -98,8 +101,8 @@ internal object LauncherWidgetSnapshotProjector {
         val linkLabels = links.map(LauncherWidgetLink::label)
         val visibleText = text.ifEmpty { linkLabels }
         return ProjectedContent(
-            visibleText.firstOrNull().orEmpty(),
-            visibleText.drop(1).joinToString("\n"),
+            if (usesWidgetNameAsTitle) "" else visibleText.firstOrNull().orEmpty(),
+            (if (usesWidgetNameAsTitle) visibleText else visibleText.drop(1)).joinToString("\n"),
             links.firstOrNull(),
             rows,
         )

@@ -471,6 +471,7 @@
     <string name="widget_official_wikipedia_tool">Requires Wikipedia in Widget tools. Sends the calendar day, month and language.</string>
     <string name="widgets_needs_attention">Needs attention</string>
     <string name="widgets_ready">Ready</string>
+    <string name="widgets_required_tool_disabled">To refresh this widget, enable its required tool in Widget tools.</string>
     <string name="widgets_stale">Last refresh failed · showing saved content</string>
     <string name="widgets_last_result">Last result: %1$s</string>
     <string name="widgets_never_run">Not refreshed yet</string>

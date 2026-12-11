@@ -34,6 +34,7 @@ internal enum class WidgetRunDiagnostic {
     Cancelled,
     RuntimeUnavailable,
     ToolUnavailable,
+    ToolDisabled,
     ToolRateLimited,
     ToolNoResults,
     ToolResultTooLarge,

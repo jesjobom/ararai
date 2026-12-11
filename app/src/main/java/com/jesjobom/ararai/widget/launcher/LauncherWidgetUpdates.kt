@@ -20,6 +20,7 @@ import com.jesjobom.ararai.R
 import com.jesjobom.ararai.settings.SharedPreferencesApplicationLanguagePreferenceStore
 import com.jesjobom.ararai.widget.managed.ManagedWidgetDefinition
 import com.jesjobom.ararai.widget.managed.ManagedWidgetRepository
+import com.jesjobom.ararai.widget.managed.OfficialWidget
 import com.jesjobom.ararai.widget.managed.usesWeatherTool
 import java.text.DateFormat
 import java.util.Date
@@ -127,7 +128,11 @@ internal object LauncherWidgetRenderer {
     ): RemoteViews = RemoteViews(context.packageName, R.layout.launcher_widget).apply {
         setTextViewText(
             R.id.launcher_widget_title,
-            snapshot.widgetName.ifBlank { localized.getString(R.string.app_name) },
+            if (widgetId == OfficialWidget.TwoCityWeather.id) {
+                localized.getString(R.string.widget_official_two_city_weather)
+            } else {
+                snapshot.widgetName.ifBlank { localized.getString(R.string.app_name) }
+            },
         )
         setContent(context, appWidgetId, snapshot, showRows, localized)
         setTextViewText(R.id.launcher_widget_status, statusText(localized, snapshot))

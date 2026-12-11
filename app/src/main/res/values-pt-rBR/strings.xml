@@ -471,6 +471,7 @@
     <string name="widget_official_wikipedia_tool">Requer a Wikipédia em Ferramentas de widgets. Envia dia, mês e idioma.</string>
     <string name="widgets_needs_attention">Requer atenção</string>
     <string name="widgets_ready">Pronto</string>
+    <string name="widgets_required_tool_disabled">Para atualizar este widget, habilite a ferramenta necessária em Ferramentas de widgets.</string>
     <string name="widgets_stale">A última atualização falhou · exibindo conteúdo salvo</string>
     <string name="widgets_last_result">Último resultado: %1$s</string>
     <string name="widgets_never_run">Ainda não foi atualizado</string>
