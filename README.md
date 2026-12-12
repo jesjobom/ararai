@@ -23,7 +23,7 @@ backend, or external database.
   configured models support text, image, audio, and reasoning input.
 - Streamed local Chat with persistent and renameable sessions, cancellation,
   bounded and incrementally loadable history, bounded context construction,
-  selectable Markdown and local LaTeX math rendering, and optional reasoning
+  selectable Markdown (including tables) and local LaTeX math rendering, and optional reasoning
   controls when declared by the selected model.
 - Android sharing accepts plain text, one image, or an audio clip of up to
   five minutes (16 kHz 16-bit mono PCM WAV, or mono/stereo Ogg Opus or Vorbis

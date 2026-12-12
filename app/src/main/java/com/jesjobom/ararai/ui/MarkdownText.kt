@@ -28,6 +28,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,6 +42,11 @@ internal sealed interface MarkdownBlock {
     data class Quote(val text: String) : MarkdownBlock
     data class Code(val text: String) : MarkdownBlock
     data class Math(val latex: String, val source: String) : MarkdownBlock
+    data class Table(
+        val header: List<String>,
+        val alignment: List<TextAlign>,
+        val rows: List<List<String>>,
+    ) : MarkdownBlock
     data object Rule : MarkdownBlock
 }
 
@@ -116,19 +122,28 @@ internal fun parseMarkdownBlocks(source: String): List<MarkdownBlock> {
             continue
         }
 
-        val paragraph = mutableListOf<String>()
-        while (index < lines.size && lines[index].isNotBlank() && !startsMarkdownBlock(lines[index], paragraph.isEmpty())) {
-            paragraph += lines[index].trim()
-            index += 1
+        val table = parseMarkdownTable(lines, index)
+        if (table != null) {
+            blocks += table.block
+            index = table.nextIndex
+            continue
         }
-        if (paragraph.isEmpty()) {
-            paragraph += line
-            index += 1
-        }
-        blocks += MarkdownBlock.Paragraph(paragraph.joinToString("\n"))
+
+        val paragraphEnd = markdownParagraphEnd(lines, index)
+        blocks += MarkdownBlock.Paragraph(lines.subList(index, paragraphEnd).joinToString("\n") { it.trim() })
+        index = paragraphEnd
     }
 
     return blocks
+}
+
+private fun markdownParagraphEnd(lines: List<String>, start: Int): Int {
+    var end = start + 1
+    while (end < lines.size && lines[end].isNotBlank() && !startsMarkdownBlock(lines[end])) {
+        if (startsMarkdownTable(lines, end)) break
+        end += 1
+    }
+    return end
 }
 
 @Composable
@@ -193,6 +208,7 @@ internal fun MarkdownText(
                     display = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                is MarkdownBlock.Table -> MarkdownTable(block)
                 MarkdownBlock.Rule -> HorizontalDivider()
             }
         }
@@ -200,7 +216,7 @@ internal fun MarkdownText(
 }
 
 @Composable
-private fun InlineMarkdownText(
+internal fun InlineMarkdownText(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle,
@@ -464,8 +480,7 @@ private val ORDERED_LIST = Regex("^\\d+[.)]\\s+(.+)$")
 private fun listItem(line: String): Pair<Boolean, String>? = ORDERED_LIST.matchEntire(line)?.let { true to it.groupValues[1] }
     ?: UNORDERED_LIST.matchEntire(line)?.let { false to it.groupValues[1] }
 
-private fun startsMarkdownBlock(line: String, allowParagraphStart: Boolean): Boolean {
-    if (allowParagraphStart) return false
+internal fun startsMarkdownBlock(line: String): Boolean {
     val trimmed = line.trim()
     return trimmed.startsWith("```") ||
         trimmed.startsWith("\$\$") ||

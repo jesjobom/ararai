@@ -2,6 +2,7 @@ package com.jesjobom.ararai.ui
 
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,6 +40,53 @@ class MarkdownTextTest {
         assertEquals(MarkdownBlock.Quote("quoted"), blocks[4])
         assertEquals(MarkdownBlock.Code("val answer = 42"), blocks[5])
         assertEquals(MarkdownBlock.Rule, blocks[6])
+    }
+
+    @Test
+    fun `parses a model table between paragraphs and preserves inline markup`() {
+        val blocks = parseMarkdownBlocks(
+            """
+            **Em resumo:**
+            | Palavra em Inglês | Significado | Contexto |
+            | :--- | :---: | ---: |
+            | **Granted** | Concedido, Aprovado** | Pedidos, recursos, benefícios. |
+            | **Deferred** | **Adiado, Postergado** | Prazos, eventos, pagamentos. |
+            Portanto, depende do contexto.
+            """.trimIndent(),
+        )
+
+        assertEquals(
+            listOf(
+                MarkdownBlock.Paragraph("**Em resumo:**"),
+                MarkdownBlock.Table(
+                    header = listOf("Palavra em Inglês", "Significado", "Contexto"),
+                    alignment = listOf(TextAlign.Left, TextAlign.Center, TextAlign.Right),
+                    rows = listOf(
+                        listOf("**Granted**", "Concedido, Aprovado**", "Pedidos, recursos, benefícios."),
+                        listOf("**Deferred**", "**Adiado, Postergado**", "Prazos, eventos, pagamentos."),
+                    ),
+                ),
+                MarkdownBlock.Paragraph("Portanto, depende do contexto."),
+            ),
+            blocks,
+        )
+    }
+
+    @Test
+    fun `supports escaped pipes but leaves an incomplete row visible during streaming`() {
+        val blocks = parseMarkdownBlocks("Name | Value\n--- | ---\nA \\| B | `x\\|y`\n| Incomplete |")
+        val table = blocks.first() as MarkdownBlock.Table
+
+        assertEquals(listOf(listOf("A | B", "`x|y`")), table.rows)
+        assertEquals(MarkdownBlock.Paragraph("| Incomplete |"), blocks.last())
+    }
+
+    @Test
+    fun `does not parse mismatched table headers or tables inside fenced code`() {
+        val invalid = "| Name | Value |\n| --- |"
+        assertEquals(listOf(MarkdownBlock.Paragraph(invalid)), parseMarkdownBlocks(invalid))
+        val source = "| Name | Value |\n| --- | --- |\n| A | B |"
+        assertEquals(listOf(MarkdownBlock.Code(source)), parseMarkdownBlocks("```md\n$source\n```"))
     }
 
     @Test
