@@ -78,3 +78,17 @@ archive an OpenSpec change unless separately authorized by the operator.
   line count. Review destination boundaries when touched next.
 - Running connected instrumentation on a data-bearing personal phone: the
   repository warns the Gradle task may uninstall the package and erase app data.
+
+## Melhorias de produto para avaliar depois
+
+Registradas em 2026-12-12. Ainda não planejadas para implementação.
+
+- [ ] **Ferramentas online no modo avião:** desativar automaticamente e
+  temporariamente as ferramentas que dependem de internet quando o modo avião
+  estiver ativo, sem afetar as ferramentas locais nem alterar as preferências
+  salvas. Na especificação, definir o comportamento quando o Wi-Fi é religado
+  sem sair do modo avião e quando a conectividade volta.
+- [ ] **Compactação do contexto do chat:** avaliar a viabilidade de compactação
+  manual, automática ou ambas. Comparar a economia de tokens, o impacto na
+  latência e a retenção de informações importantes, distinguindo o contexto
+  enviado ao modelo do histórico exibido ao usuário.
