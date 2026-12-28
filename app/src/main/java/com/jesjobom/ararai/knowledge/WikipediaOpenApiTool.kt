@@ -55,6 +55,7 @@ sealed interface ApplicationToolExecutionEvent {
 
     data class Succeeded(
         val sources: List<KnowledgeSource>,
+        val authoritativeAnswer: String? = null,
     ) : ApplicationToolExecutionEvent
 
     data class Failed(

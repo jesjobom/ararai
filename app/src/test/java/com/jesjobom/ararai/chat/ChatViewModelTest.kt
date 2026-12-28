@@ -14,6 +14,7 @@ import com.jesjobom.ararai.model.LocalModel
 import com.jesjobom.ararai.model.ModelInputCapabilities
 import com.jesjobom.ararai.model.ModelReasoningCapabilities
 import com.jesjobom.ararai.model.ModelStartupState
+import com.jesjobom.ararai.tools.OcrFormat
 import com.jesjobom.ararai.ui.UserMessageKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -26,6 +27,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
@@ -206,6 +208,43 @@ class ChatViewModelTest {
         viewModel.attachImage(ImageAttachment("/tmp/image.jpg", "image/jpeg", "image.jpg"))
 
         assertTrue(viewModel.uiState.value.canSubmit)
+    }
+
+    @Test
+    fun `ocr diagnostic reads the attachment and returns text without a model`() = runTest {
+        val viewModel = ChatViewModel(
+            engine = FakeLocalLlmEngine(chunks = listOf("Unexpected model output")),
+            initialModel = null,
+            inferenceConfig = inferenceConfig,
+            scope = this,
+            ocrDiagnostic = { uri, format ->
+                assertEquals("/tmp/receipt.jpg", uri)
+                assertEquals(OcrFormat.Lines, format)
+                "Hambúrguer 30,00"
+            },
+        )
+        viewModel.attachImage(ImageAttachment("/tmp/receipt.jpg", "image/jpeg", "receipt.jpg"))
+        viewModel.onPromptChanged("/ocr lines")
+
+        assertTrue(viewModel.uiState.value.canSubmit)
+        viewModel.submitPrompt()
+        testScheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("Hambúrguer 30,00", state.messages.last().text)
+        assertTrue(state.imageAttachments.isEmpty())
+        assertFalse(state.isGenerating)
+        viewModel.close()
+    }
+
+    @Test
+    fun `debug OCR command selects only supported formats`() {
+        val state = ChatUiState(modelStatus = "Unavailable", ocrDiagnosticEnabled = true)
+        assertEquals(OcrFormat.Text, state.copy(prompt = "/ocr").ocrDiagnosticFormat)
+        assertEquals(OcrFormat.Text, state.copy(prompt = "/ocr text").ocrDiagnosticFormat)
+        assertEquals(OcrFormat.Structured, state.copy(prompt = "/ocr structured").ocrDiagnosticFormat)
+        assertNull(state.copy(prompt = "/ocr csv").ocrDiagnosticFormat)
+        assertNull(state.copy(prompt = "/ocr", ocrDiagnosticEnabled = false).ocrDiagnosticFormat)
     }
 
     @Test
@@ -1272,6 +1311,34 @@ class ChatViewModelTest {
         assertEquals("unfinished reasoning", content.reasoningText)
         assertEquals(AssistantCompletionStatus.Incomplete, content.completionStatus)
         assertEquals(null, content.incompleteReason)
+    }
+
+    @Test
+    fun `stores the tool amount instead of contradictory model text`() = runTest {
+        val store = InMemoryChatSessionStore()
+        val result = "**JJ: R$ 39,00**"
+        val viewModel = ChatViewModel(
+            engine = EventStreamingEngine(
+                listOf(
+                    GenerationEvent.Token("I am calculating..."),
+                    GenerationEvent.ToolFinished("split_receipt", authoritativeAnswer = result),
+                    GenerationEvent.Token("You owe R$ 9,00"),
+                    GenerationEvent.Completed,
+                ),
+            ),
+            initialModel = model,
+            inferenceConfig = inferenceConfig,
+            sessionStore = store,
+            scope = this,
+        )
+
+        viewModel.onPromptChanged("ratear conta")
+        viewModel.submitPrompt()
+        runCurrent()
+
+        val content = store.getMessages(store.listSessions().first().id).last().content as MessageContent.TextPrompt
+        assertEquals(result, content.text)
+        viewModel.close()
     }
 
     @Test

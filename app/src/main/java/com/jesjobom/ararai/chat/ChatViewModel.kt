@@ -10,6 +10,7 @@ import com.jesjobom.ararai.model.LocalModel
 import com.jesjobom.ararai.model.ModelCatalog
 import com.jesjobom.ararai.model.ModelStartupState
 import com.jesjobom.ararai.reporting.DiagnosticOperationContext
+import com.jesjobom.ararai.tools.OcrFormat
 import com.jesjobom.ararai.ui.UserMessageKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -65,6 +66,7 @@ class ChatViewModel(
     private val persistenceDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
     private val assistantPersistenceIntervalMillis: Long = DEFAULT_ASSISTANT_PERSISTENCE_INTERVAL_MILLIS,
     private val assistantPresentationIntervalMillis: Long = DEFAULT_ASSISTANT_PRESENTATION_INTERVAL_MILLIS,
+    private val ocrDiagnostic: (suspend (String?, OcrFormat) -> String)? = null,
 ) {
     private val lifecycleJob = SupervisorJob()
     private val scope = CoroutineScope(scope.coroutineContext + lifecycleJob)
@@ -102,13 +104,14 @@ class ChatViewModel(
         MutableStateFlow(
             ChatUiState(
                 modelStatus = initialModelStatus,
+                ocrDiagnosticEnabled = ocrDiagnostic != null,
                 modelStatusKey =
                 if (initialModelStatus == ChatUiState.MODEL_AVAILABLE) {
                     UserMessageKey.ModelAvailable
                 } else {
                     null
                 },
-                canAttachImage = initialModel?.inputCapabilities?.image == true,
+                canAttachImage = canUseChatImages(initialModel),
                 canUseAudioPrompt = initialModel.canUseRecordedAudio(),
                 canEnableReasoning = initialModel?.reasoningCapabilities?.request == true,
                 canShowReasoning = initialModel?.reasoningCapabilities?.output == true,
@@ -537,7 +540,7 @@ class ChatViewModel(
                         isLoadingModel = false,
                         isGenerating = false,
                         canRetryModelDownload = false,
-                        canAttachImage = false,
+                        canAttachImage = ocrDiagnostic != null,
                         canUseAudioPrompt = false,
                         canEnableReasoning = false,
                         canShowReasoning = false,
@@ -559,7 +562,7 @@ class ChatViewModel(
                         isLoadingModel = false,
                         isGenerating = false,
                         canRetryModelDownload = false,
-                        canAttachImage = false,
+                        canAttachImage = ocrDiagnostic != null,
                         canUseAudioPrompt = false,
                         canEnableReasoning = false,
                         canShowReasoning = false,
@@ -581,7 +584,7 @@ class ChatViewModel(
                         isLoadingModel = false,
                         isGenerating = false,
                         canRetryModelDownload = false,
-                        canAttachImage = false,
+                        canAttachImage = ocrDiagnostic != null,
                         canUseAudioPrompt = false,
                         canEnableReasoning = false,
                         canShowReasoning = false,
@@ -603,7 +606,7 @@ class ChatViewModel(
                         modelStatusKey = UserMessageKey.ModelAvailable,
                         isLoadingModel = false,
                         canRetryModelDownload = false,
-                        canAttachImage = state.model.inputCapabilities.image,
+                        canAttachImage = canUseChatImages(state.model),
                         canUseAudioPrompt = state.model.canUseRecordedAudio(),
                         canEnableReasoning = state.model.reasoningCapabilities.request,
                         canShowReasoning = state.model.reasoningCapabilities.output,
@@ -629,7 +632,7 @@ class ChatViewModel(
                         isLoadingModel = false,
                         isGenerating = false,
                         canRetryModelDownload = true,
-                        canAttachImage = false,
+                        canAttachImage = ocrDiagnostic != null,
                         canUseAudioPrompt = false,
                         canEnableReasoning = false,
                         canShowReasoning = false,
@@ -675,6 +678,11 @@ class ChatViewModel(
         if (generationJob?.isActive == true) return
 
         val sessionId = current.selectedSessionId ?: return
+        val ocrFormat = current.ocrDiagnosticFormat
+        if (ocrFormat != null) {
+            submitOcrDiagnostic(sessionId, current, ocrFormat)
+            return
+        }
         val modelForRequest = model
         val inferenceForRequest =
             modelForRequest?.let { generationConfigProvider(it, inferenceConfig) } ?: inferenceConfig
@@ -772,6 +780,7 @@ class ChatViewModel(
 
                     var latestContextTokenCount: Int? = null
                     var toolCalled = false
+                    var authoritativeAnswerReceived = false
                     conversationCoordinator
                         .generate(
                             engine,
@@ -784,7 +793,9 @@ class ChatViewModel(
                             ),
                         ).collect { event ->
                             when (event) {
-                                is GenerationEvent.Token -> appendAssistantToken(event.text)
+                                is GenerationEvent.Token -> if (!authoritativeAnswerReceived) {
+                                    appendAssistantToken(event.text)
+                                }
                                 is GenerationEvent.ReasoningToken -> appendAssistantReasoningToken(event.text)
                                 is GenerationEvent.Metrics -> {
                                     latestContextTokenCount = event.value.contextTokenCount ?: latestContextTokenCount
@@ -802,6 +813,13 @@ class ChatViewModel(
                                 }
                                 is GenerationEvent.ToolFinished -> {
                                     toolCalled = true
+                                    event.authoritativeAnswer?.let { answer ->
+                                        authoritativeAnswerReceived = true
+                                        appendAssistantContent { buffer ->
+                                            buffer.text.clear()
+                                            buffer.text.append(answer)
+                                        }
+                                    }
                                     pendingResearchSources =
                                         (pendingResearchSources + event.sources)
                                             .distinctBy { source -> source.canonicalUrl }
@@ -893,6 +911,34 @@ class ChatViewModel(
                     refreshContextBoundary()
                 }
             }
+    }
+
+    private fun submitOcrDiagnostic(sessionId: String, current: ChatUiState, format: OcrFormat) {
+        val recognize = checkNotNull(ocrDiagnostic)
+        val image = current.imageAttachments.singleOrNull()?.takeIf { current.audioPrompt == null }
+        maybeTitleSession(sessionId, current.prompt.trim())
+        conversationCoordinator.beginUserTurn(sessionId, current.toSubmittedContent(audioTranscriber.isAvailable))
+        prepareAssistantMessage(sessionId)
+        _uiState.update { it.copy(isGenerating = true, error = null, errorKey = null) }
+        generationJob = scope.launch {
+            try {
+                val result = recognize(image?.uri, format)
+                appendAssistantToken(result)
+                flushAssistantPresentation()
+                flushAssistantMessage()
+                _uiState.update {
+                    it.copy(
+                        prompt = "",
+                        imageAttachments = emptyList(),
+                        audioPrompt = null,
+                        completedAssistantMessageId = activeAssistantMessageId,
+                    )
+                }
+            } finally {
+                finalizeAssistantMessage()
+                _uiState.update { it.copy(isGenerating = false) }
+            }
+        }
     }
 
     private fun prepareAssistantMessage(sessionId: String, refresh: Boolean = true) {
@@ -1260,6 +1306,11 @@ class ChatViewModel(
             text = prompt.trim(),
             imageAttachments = imageAttachments,
         )
+
+    private fun canUseChatImages(model: LocalModel?): Boolean {
+        val supportsImages = model?.inputCapabilities?.image == true
+        return ocrDiagnostic != null || supportsImages
+    }
 
     private fun LocalModel?.canUseRecordedAudio(): Boolean = this?.let {
         it.inputCapabilities.audio || (it.inputCapabilities.text && audioTranscriber.isAvailable)

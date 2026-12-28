@@ -171,6 +171,7 @@ sealed interface GenerationEvent {
         val toolName: String,
         val sources: List<KnowledgeSource> = emptyList(),
         val failureReason: ToolFailureReason? = null,
+        val authoritativeAnswer: String? = null,
     ) : GenerationEvent
 
     data object Completed : GenerationEvent

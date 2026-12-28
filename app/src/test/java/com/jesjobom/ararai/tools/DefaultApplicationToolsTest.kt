@@ -39,6 +39,7 @@ class DefaultApplicationToolsTest {
                 WEB_SEARCH_TOOL_NAME,
                 CALCULATOR_TOOL_NAME,
                 MEMORY_WRITE_TOOL_NAME,
+                RECEIPT_SPLIT,
             ),
             registry.descriptors().mapTo(mutableSetOf()) { it.id },
         )

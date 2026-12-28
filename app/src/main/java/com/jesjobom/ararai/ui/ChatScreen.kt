@@ -234,7 +234,8 @@ internal fun ChatScreen(
                     onAttachAudio = viewModel::useAudioPrompt,
                     onClearAudioPrompt = viewModel::clearAudioPrompt,
                     canSubmit = state.canSubmit,
-                    modelAvailable = state.modelStatus == com.jesjobom.ararai.chat.ChatUiState.MODEL_AVAILABLE,
+                    modelAvailable = state.ocrDiagnosticEnabled ||
+                        state.modelStatus == com.jesjobom.ararai.chat.ChatUiState.MODEL_AVAILABLE,
                     onUnavailableInteraction = {
                         Toast.makeText(context, unavailableMessage, Toast.LENGTH_SHORT).show()
                     },

@@ -108,6 +108,14 @@ inference remains device-, driver-, model-, and workload-dependent.
   unless explicitly disabled by the user,
   capability-gated per model, runs without network access, and never persists
   raw tool protocol or intermediate values.
+- Chat with Gemma 4 E4B can use bundled Latin image OCR and a local receipt
+  split tool under the calculator preference. The model supplies explicit
+  allocations; the app validates receipt arithmetic, apportions in cents and
+  displays the result directly. Real model and OCR behavior requires physical
+  device validation. `read_image_text@1` returns concatenated ML Kit text by
+  default, geometrically ordered rows for receipt splitting, or structured
+  blocks and line bounding boxes. Debug Chat accepts `/ocr [text|lines|structured]`
+  with one image to inspect the OCR independently of the LLM and splitter.
 - Reasoning-only terminal generations are persisted as incomplete assistant
   responses. Normal Chat can show partial reasoning and labels a possible
   context-capacity cause only when cumulative native conversation tokens are near the configured

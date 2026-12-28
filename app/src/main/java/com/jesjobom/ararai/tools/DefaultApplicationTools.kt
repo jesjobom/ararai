@@ -53,6 +53,7 @@ fun defaultApplicationToolRegistry(
     experimentalWebSearchEnabled: Boolean,
     languageProvider: () -> String = { Locale.getDefault().language },
     weatherTool: OpenMeteoWeatherTool? = null,
+    imageOcr: ImageOcr? = null,
 ): ApplicationToolRegistry = ApplicationToolRegistry(
     listOf(
         wikipediaApplicationTool(
@@ -104,8 +105,24 @@ fun defaultApplicationToolRegistry(
             },
         ),
         memoryWriteApplicationTool(instructionPreferences),
-    ) + listOfNotNull(weatherTool?.let { weatherModelBinding(it, instructionPreferences) }),
+    ) + listOfNotNull(weatherTool?.let { weatherModelBinding(it, instructionPreferences) }) +
+        receiptBindings(instructionPreferences, imageOcr),
 )
+
+private fun receiptBindings(
+    preferences: InstructionPreferences,
+    imageOcr: ImageOcr?,
+): List<RegisteredApplicationTool> {
+    val state = {
+        ApplicationToolOperationalState(
+            enabled = preferences.settings.value.calculatorEnabled,
+            ready = true,
+        )
+    }
+    return listOf(receiptSplitBinding(state)) + imageOcr?.let { reader ->
+        listOf(IMAGE_OCR, RECEIPT_OCR).map { imageOcrBinding(reader, state, it) }
+    }.orEmpty()
+}
 
 internal fun memoryWriteApplicationTool(
     preferences: InstructionPreferences,
@@ -585,6 +602,7 @@ internal fun modelApplicationToolDispatcher(
                 },
                 languageProvider = languageProvider,
             ),
+            receiptSplitBinding { ApplicationToolOperationalState(enabled = true, ready = true) },
             calculatorApplicationTool(calculatorEngine) {
                 ApplicationToolOperationalState(enabled = true, ready = true)
             },

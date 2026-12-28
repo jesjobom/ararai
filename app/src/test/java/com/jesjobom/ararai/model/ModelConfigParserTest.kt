@@ -336,6 +336,11 @@ class ModelConfigParserTest {
         assertEquals(256, catalog.models[1].requireInference().promptReserveTokens)
     }
 
+    private fun receiptToolsFor(modelId: String): Set<String> {
+        if (modelId != "gemma-4-e4b-it-litert-lm") return emptySet()
+        return setOf("read_image_text", "split_receipt")
+    }
+
     @Test
     fun `Gemma downloads are pinned to immutable revisions`() {
         val catalog = ModelConfigParser.parseCatalog(fixedModelCatalogFile().readText())
@@ -378,7 +383,7 @@ class ModelConfigParserTest {
                     "calculator",
                     "weather_forecast",
                     "memory_write",
-                ),
+                ) + receiptToolsFor(model.id),
                 model.toolCapabilities.toolNames,
             )
         }

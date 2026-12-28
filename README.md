@@ -290,6 +290,19 @@ DECIMAL128. Division may be rounded, and transcendental or fractional-power
 results are labeled approximate. Expressions and intermediate results are not
 sent over the network or persisted as conversation messages.
 
+With Gemma 4 E4B and **Local calculator** enabled, Chat can use two local tools
+to split a restaurant bill. Attach a single receipt image and describe each
+person or group's consumption and the service split. The bundled Latin OCR
+groups candidate text into visual rows; the model interprets it, while the split tool checks
+line totals and calculates each assigned share in cents. Chat displays the
+tool's amounts directly. If the receipt is unclear or a share is ambiguous,
+clarify it in Chat. No separate form is required. Photo-to-tool behavior
+still requires physical-device validation. In debug builds, attach one image
+and send `/ocr` (or `/ocr text`) for the original concatenated ML Kit text,
+`/ocr lines` for top-to-bottom visual rows, or `/ocr structured` for JSON with
+the original text and pixel bounding boxes. These commands do not run a model
+or split a receipt.
+
 Wikipedia is an explicit opt-in exception to otherwise local Chat processing.
 Enable it under **Assistant configuration → Tools**. A request is sent only when the
 selected installed model advertises one of the structured Wikipedia tools and

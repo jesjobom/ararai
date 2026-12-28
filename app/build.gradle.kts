@@ -184,6 +184,7 @@ dependencies {
     implementation("androidx.camera:camera-view:1.5.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:$liteRtLmVersion")
     implementation("com.google.mlkit:language-id:17.0.6")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.ezylang:EvalEx:3.8.0")
     implementation("com.mikepenz:aboutlibraries-core:14.2.1")
     implementation("com.github.gkonovalov.android-vad:webrtc:2.0.10")

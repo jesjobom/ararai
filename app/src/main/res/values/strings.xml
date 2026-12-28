@@ -709,4 +709,8 @@
     <string name="chat_prompt_describe_instruction">Describe the attached image(s). Reply in English.</string>
     <string name="chat_prompt_transcribe_instruction">Transcribe what was said in this voice message in its original language.</string>
     <string name="chat_prompt_action_with_target">%1$s · %2$s</string>
+    <string name="ocr_attach_one_image">Attach exactly one image and send /ocr without audio.</string>
+    <string name="ocr_image_open_failed">OCR could not open the attached image.</string>
+    <string name="ocr_recognition_failed">ML Kit text recognition failed.</string>
+    <string name="ocr_no_text">OCR opened the image but detected no text.</string>
 </resources>

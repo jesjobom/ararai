@@ -93,7 +93,10 @@ data class ApplicationToolInvocation(
     val argumentsJson: String,
     val verifiedModelToolIds: Set<String> = emptySet(),
     val modelContextTokens: Int? = null,
-)
+) {
+    // Populated by the runtime from the current app-owned attachment, never by tool JSON.
+    internal var ocrImageUri: String? = null
+}
 
 enum class ApplicationToolRejection {
     UnknownTool,

@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import com.google.gson.GsonBuilder
+import com.jesjobom.ararai.BuildConfig
+import com.jesjobom.ararai.R
 import com.jesjobom.ararai.benchmark.BenchmarkViewModel
 import com.jesjobom.ararai.chat.AudioTranscriber
 import com.jesjobom.ararai.chat.ChatMediaRepository
@@ -27,7 +30,12 @@ import com.jesjobom.ararai.model.resolve
 import com.jesjobom.ararai.reporting.DiagnosticErrorReportCoordinator
 import com.jesjobom.ararai.reporting.DiagnosticOperationContext
 import com.jesjobom.ararai.tools.ApplicationToolRegistry
+import com.jesjobom.ararai.tools.ImageOcrResult
+import com.jesjobom.ararai.tools.MlKitImageOcr
+import com.jesjobom.ararai.tools.OcrFormat
 import com.jesjobom.ararai.tools.eligibleModelToolIds
+import com.jesjobom.ararai.tools.encode
+import com.jesjobom.ararai.tools.visualLines
 import com.jesjobom.ararai.voice.AndroidVoiceTurnCapture
 import com.jesjobom.ararai.voice.SequentialVoiceSpeechQueue
 import com.jesjobom.ararai.voice.VoiceChatPreferences
@@ -124,6 +132,11 @@ internal fun rememberArarAiAppControllers(
                 },
                 conversationSelection = conversationSelection,
                 conversationCoordinator = conversationCoordinator,
+                ocrDiagnostic = if (BuildConfig.DEBUG) {
+                    { uri, format -> readOcrDiagnostic(appContext, resourceContext, uri, format) }
+                } else {
+                    null
+                },
                 persistenceDispatcher = Dispatchers.IO,
             )
         val benchmark =
@@ -187,4 +200,26 @@ internal fun rememberArarAiAppControllers(
         onDispose(controllers::close)
     }
     return controllers
+}
+
+private suspend fun readOcrDiagnostic(
+    appContext: Context,
+    resourceContext: Context,
+    uri: String?,
+    format: OcrFormat,
+): String {
+    if (uri == null) return resourceContext.getString(R.string.ocr_attach_one_image)
+    return when (val result = MlKitImageOcr(appContext).read(uri)) {
+        is ImageOcrResult.Recognized -> when (format) {
+            OcrFormat.Text -> result.text
+            OcrFormat.Lines -> result.visualLines().joinToString("\n")
+            OcrFormat.Structured -> {
+                val json = GsonBuilder().serializeNulls().setPrettyPrinting().create().toJson(result.encode(format))
+                "```json\n$json\n```"
+            }
+        }
+        ImageOcrResult.Failure.ImageOpenFailed -> resourceContext.getString(R.string.ocr_image_open_failed)
+        ImageOcrResult.Failure.RecognitionFailed -> resourceContext.getString(R.string.ocr_recognition_failed)
+        ImageOcrResult.Failure.NoReadableText -> resourceContext.getString(R.string.ocr_no_text)
+    }
 }

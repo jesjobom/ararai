@@ -150,6 +150,7 @@ import com.jesjobom.ararai.settings.TranscriptionLanguage
 import com.jesjobom.ararai.settings.TranscriptionLanguagePreferences
 import com.jesjobom.ararai.tools.ApplicationToolContract
 import com.jesjobom.ararai.tools.ApplicationToolDispatcher
+import com.jesjobom.ararai.tools.MlKitImageOcr
 import com.jesjobom.ararai.tools.WEATHER_FORECAST_TOOL_NAME
 import com.jesjobom.ararai.tools.defaultApplicationToolRegistry
 import com.jesjobom.ararai.ui.tour.ScreenTour
@@ -287,6 +288,7 @@ internal fun ArarAiApp(
             calculatorEngine = calculatorEngine,
             experimentalWebSearchEnabled = com.jesjobom.ararai.BuildConfig.EXPERIMENTAL_WEB_SEARCH,
             weatherTool = weatherTool,
+            imageOcr = MlKitImageOcr(appContext),
         )
     }
     val applicationToolDispatcher = remember(applicationToolRegistry) {

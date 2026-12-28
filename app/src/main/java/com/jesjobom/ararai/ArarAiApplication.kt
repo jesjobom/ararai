@@ -42,6 +42,7 @@ import com.jesjobom.ararai.reporting.WorkManagerReportDeliveryScheduler
 import com.jesjobom.ararai.tools.ApplicationToolCategory
 import com.jesjobom.ararai.tools.ApplicationToolDispatcher
 import com.jesjobom.ararai.tools.ApplicationToolOperationalState
+import com.jesjobom.ararai.tools.MlKitImageOcr
 import com.jesjobom.ararai.tools.defaultApplicationToolRegistry
 import com.jesjobom.ararai.tools.defaultWidgetApplicationToolRegistry
 import com.jesjobom.ararai.ui.ManagedWidgetDraftGenerationResult
@@ -189,6 +190,7 @@ class ArarAiApplication :
             calculatorEngine = calculatorEngine,
             experimentalWebSearchEnabled = com.jesjobom.ararai.BuildConfig.EXPERIMENTAL_WEB_SEARCH,
             weatherTool = weatherTool,
+            imageOcr = MlKitImageOcr(this),
         )
     }
 

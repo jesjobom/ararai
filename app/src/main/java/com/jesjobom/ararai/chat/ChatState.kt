@@ -1,6 +1,7 @@
 package com.jesjobom.ararai.chat
 
 import com.jesjobom.ararai.knowledge.KnowledgeSource
+import com.jesjobom.ararai.tools.OcrFormat
 import com.jesjobom.ararai.ui.UserMessageKey
 
 data class ChatUiState(
@@ -34,15 +35,27 @@ data class ChatUiState(
     val canRetryModelDownload: Boolean = false,
     val error: String? = null,
     val errorKey: UserMessageKey? = null,
+    val ocrDiagnosticEnabled: Boolean = false,
 ) {
     val canSubmit: Boolean
         get() =
-            modelStatus == MODEL_AVAILABLE &&
+            (ocrDiagnosticFormat != null || modelStatus == MODEL_AVAILABLE) &&
                 selectedSessionId != null &&
                 hasSubmittableDraft &&
                 !isLoadingModel &&
                 !isGenerating &&
                 !isPersistenceBusy
+
+    internal val ocrDiagnosticFormat: OcrFormat?
+        get() {
+            if (!ocrDiagnosticEnabled) return null
+            val command = prompt.trim()
+            return if (command == "/ocr") {
+                OcrFormat.Text
+            } else {
+                command.removePrefix("/ocr ").takeIf { it != command }?.trim()?.let(OcrFormat::fromWireName)
+            }
+        }
 
     val hasSubmittableDraft: Boolean
         get() = prompt.isNotBlank() || imageAttachments.isNotEmpty() || audioPrompt != null

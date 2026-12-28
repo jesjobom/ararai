@@ -42,6 +42,12 @@ import com.jesjobom.ararai.model.ModelAccelerationPolicy
 import com.jesjobom.ararai.model.ModelInputCapabilities
 import com.jesjobom.ararai.model.ModelRuntime
 import com.jesjobom.ararai.tools.ApplicationToolDispatcher
+import com.jesjobom.ararai.tools.IMAGE_OCR
+import com.jesjobom.ararai.tools.ImageOcrOpenApiTool
+import com.jesjobom.ararai.tools.RECEIPT_OCR
+import com.jesjobom.ararai.tools.RECEIPT_SPLIT
+import com.jesjobom.ararai.tools.RECEIPT_SPLIT_LABEL
+import com.jesjobom.ararai.tools.ReceiptSplitOpenApiTool
 import com.jesjobom.ararai.tools.WEATHER_FORECAST_TOOL_NAME
 import com.jesjobom.ararai.tools.WIKIPEDIA_ON_THIS_DAY_TOOL_NAME
 import com.jesjobom.ararai.tools.WIKIPEDIA_PAGES_TOOL_NAME
@@ -450,6 +456,7 @@ class LiteRtLmLocalLlmEngine(
                     GenerationEvent.ToolFinished(
                         toolName = eventToolName,
                         sources = event.sources,
+                        authoritativeAnswer = event.authoritativeAnswer,
                     ),
                 )
             is ApplicationToolExecutionEvent.Failed ->
@@ -795,6 +802,13 @@ private class AndroidLiteRtLmSession(
                 ),
             )
         }
+        val ocrImageUri = request.imageAttachments.singleOrNull()?.uri
+        created.imageOcrTools.forEach { it.beginTurn(ocrImageUri) }
+        created.receiptSplitTool?.beginTurn { event ->
+            delivery.emit(
+                LiteRtLmChunk(toolEvent = event, toolName = RECEIPT_SPLIT, toolDisplayName = RECEIPT_SPLIT_LABEL),
+            )
+        }
         created.weatherTool?.beginTurn()
         created.memoryWriteTool?.beginTurn { event ->
             delivery.emit(
@@ -893,6 +907,8 @@ private class AndroidLiteRtLmSession(
                                     structuredWikipediaTools = created.structuredWikipediaTools,
                                     webSearchTool = created.webSearchTool,
                                     calculatorTool = created.calculatorTool,
+                                    receiptSplitTool = created.receiptSplitTool,
+                                    imageOcrTools = created.imageOcrTools,
                                     weatherTool = created.weatherTool,
                                     memoryWriteTool = created.memoryWriteTool,
                                 ),
@@ -1048,6 +1064,8 @@ private class AndroidLiteRtLmSession(
                 structuredWikipediaTools = tools.structuredWikipedia,
                 webSearchTool = tools.webSearch,
                 calculatorTool = tools.calculator,
+                receiptSplitTool = tools.receiptSplit,
+                imageOcrTools = tools.imageOcr,
                 weatherTool = tools.weather,
                 memoryWriteTool = tools.memoryWrite,
             )
@@ -1122,6 +1140,12 @@ private class AndroidLiteRtLmSession(
             structuredWikipedia = structuredWikipedia,
             webSearch = webSearch,
             calculator = calculator,
+            receiptSplit = RECEIPT_SPLIT.takeIf { it in requested }?.let {
+                ReceiptSplitOpenApiTool(toolDispatcher, supportedToolNames)
+            },
+            imageOcr = listOf(IMAGE_OCR, RECEIPT_OCR).filter { it in requested }.map {
+                ImageOcrOpenApiTool(it, toolDispatcher, supportedToolNames)
+            },
             weather = weather,
             memoryWrite = memoryWrite,
             ephemeral = request.ephemeralTools.map(::EphemeralOpenApiTool),
@@ -1143,6 +1167,8 @@ private class AndroidLiteRtLmSession(
         structuredWikipediaTools = state.structuredWikipediaTools,
         webSearchTool = state.webSearchTool,
         calculatorTool = state.calculatorTool,
+        receiptSplitTool = state.receiptSplitTool,
+        imageOcrTools = state.imageOcrTools,
         weatherTool = state.weatherTool,
         memoryWriteTool = state.memoryWriteTool,
     )
@@ -1167,6 +1193,8 @@ private class AndroidLiteRtLmSession(
         val structuredWikipediaTools: List<WikipediaStructuredOpenApiTool>,
         val webSearchTool: WebSearchOpenApiTool?,
         val calculatorTool: CalculatorOpenApiTool?,
+        val receiptSplitTool: ReceiptSplitOpenApiTool?,
+        val imageOcrTools: List<ImageOcrOpenApiTool>,
         val weatherTool: WeatherOpenApiTool?,
         val memoryWriteTool: MemoryWriteOpenApiTool?,
     )
@@ -1176,6 +1204,8 @@ private class AndroidLiteRtLmSession(
         val structuredWikipedia: List<WikipediaStructuredOpenApiTool>,
         val webSearch: WebSearchOpenApiTool?,
         val calculator: CalculatorOpenApiTool?,
+        val receiptSplit: ReceiptSplitOpenApiTool?,
+        val imageOcr: List<ImageOcrOpenApiTool>,
         val weather: WeatherOpenApiTool?,
         val memoryWrite: MemoryWriteOpenApiTool?,
         val ephemeral: List<EphemeralOpenApiTool>,
@@ -1184,9 +1214,10 @@ private class AndroidLiteRtLmSession(
             wikipedia?.let(::tool),
             webSearch?.let(::tool),
             calculator?.let(::tool),
+            receiptSplit?.let(::tool),
             weather?.let(::tool),
             memoryWrite?.let(::tool),
-        ) + structuredWikipedia.map(::tool) + ephemeral.map(::tool)
+        ) + imageOcr.map(::tool) + structuredWikipedia.map(::tool) + ephemeral.map(::tool)
     }
 
     private fun createStructuredWikipediaTools(requested: Set<String>): List<WikipediaStructuredOpenApiTool> {
@@ -1252,6 +1283,8 @@ private class AndroidLiteRtLmSession(
         val structuredWikipediaTools: List<WikipediaStructuredOpenApiTool> = emptyList(),
         val webSearchTool: WebSearchOpenApiTool? = null,
         val calculatorTool: CalculatorOpenApiTool? = null,
+        val receiptSplitTool: ReceiptSplitOpenApiTool? = null,
+        val imageOcrTools: List<ImageOcrOpenApiTool> = emptyList(),
         val weatherTool: WeatherOpenApiTool? = null,
         val memoryWriteTool: MemoryWriteOpenApiTool? = null,
     )

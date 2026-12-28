@@ -709,4 +709,8 @@
     <string name="chat_prompt_describe_instruction">Descreva a imagem ou as imagens anexadas. Responda em português.</string>
     <string name="chat_prompt_transcribe_instruction">Transcreva o que foi dito nesta mensagem de voz no idioma original.</string>
     <string name="chat_prompt_action_with_target">%1$s · %2$s</string>
+    <string name="ocr_attach_one_image">Anexe uma única imagem e envie /ocr sem áudio.</string>
+    <string name="ocr_image_open_failed">O OCR não conseguiu abrir a imagem anexada.</string>
+    <string name="ocr_recognition_failed">O reconhecimento de texto do ML Kit falhou.</string>
+    <string name="ocr_no_text">O OCR abriu a imagem, mas não detectou texto.</string>
 </resources>
