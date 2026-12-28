@@ -2,6 +2,7 @@ package com.jesjobom.ararai.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
@@ -333,6 +334,18 @@ class ModelConfigParserTest {
         assertEquals("Tiny Model", catalog.models[0].name)
         assertEquals("Small Model", catalog.models[1].name)
         assertEquals(256, catalog.models[1].requireInference().promptReserveTokens)
+    }
+
+    @Test
+    fun `Gemma downloads are pinned to immutable revisions`() {
+        val catalog = ModelConfigParser.parseCatalog(fixedModelCatalogFile().readText())
+        val pinnedRevision = Regex("/resolve/[0-9a-f]{40}/[^/]+$")
+        catalog.models.filter { it.family == "gemma-4" }.forEach { model ->
+            assertTrue(
+                "${model.name} download URL must pin an immutable Hugging Face revision",
+                pinnedRevision.containsMatchIn(model.url),
+            )
+        }
     }
 
     @Test
