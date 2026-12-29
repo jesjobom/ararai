@@ -186,11 +186,15 @@ class ApplicationToolRegistry(bindings: Collection<RegisteredApplicationTool>) {
         .map { it.contract }
         .sortedWith(compareBy(ApplicationToolContract::id, ApplicationToolContract::version))
 
-    fun availableToolIds(consumer: ApplicationToolConsumer): Set<String> = bindingsById
+    fun availableToolIds(
+        consumer: ApplicationToolConsumer,
+        includeExternalKnowledge: Boolean = true,
+    ): Set<String> = bindingsById
         .values
         .flatMap { it.values }
         .filter { binding ->
             consumer in binding.contract.consumers &&
+                (includeExternalKnowledge || binding.contract.category != ApplicationToolCategory.ExternalKnowledge) &&
                 binding.operationalState().let { it.enabled && it.ready }
         }
         .mapTo(sortedSetOf()) { it.contract.id }

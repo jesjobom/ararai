@@ -290,6 +290,10 @@ DECIMAL128. Division may be rounded, and transcendental or fractional-power
 results are labeled approximate. Expressions and intermediate results are not
 sent over the network or persisted as conversation messages.
 
+Chat and Voice Chat offer internet-dependent tools only when Android has
+validated the default network at the start of the turn. Local tools and saved
+preferences are unchanged.
+
 Wikipedia is an explicit opt-in exception to otherwise local Chat processing.
 Enable it under **Assistant configuration → Tools**. A request is sent only when the
 selected installed model advertises one of the structured Wikipedia tools and

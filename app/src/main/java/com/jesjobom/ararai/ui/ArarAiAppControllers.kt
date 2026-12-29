@@ -73,7 +73,12 @@ internal fun rememberArarAiAppControllers(
     diagnosticErrorReportCoordinator: DiagnosticErrorReportCoordinator? = null,
     applicationToolRegistry: ApplicationToolRegistry,
 ): ArarAiAppControllers {
-    val controllers = remember {
+    val network = remember(appContext) { ChatNetworkAvailability(appContext) }
+    DisposableEffect(network) {
+        network.start()
+        onDispose(network::close)
+    }
+    val controllers = remember(network) {
         val runtime = AppLocalLlmRuntime(engineFactory = localLlmEngineFactory)
         val conversationSelection = ConversationSelection()
         val conversationCoordinator =
@@ -94,7 +99,7 @@ internal fun rememberArarAiAppControllers(
                     conversationTurnSettings(
                         settings,
                         InteractionMode.Chat,
-                        eligibleModelToolIds(applicationToolRegistry, activeModel),
+                        eligibleModelToolIds(applicationToolRegistry, activeModel, network.hasValidatedInternet),
                         webSearchProvider = webSearchPreferences.settings.value.preferredProvider,
                         webSearchFallbackProvider =
                         webSearchPreferences.settings.value.orderedEnabledProviders.getOrNull(1),
@@ -141,7 +146,7 @@ internal fun rememberArarAiAppControllers(
                     conversationTurnSettings(
                         settings,
                         InteractionMode.Voice,
-                        eligibleModelToolIds(applicationToolRegistry, activeModel),
+                        eligibleModelToolIds(applicationToolRegistry, activeModel, network.hasValidatedInternet),
                         webSearchProvider = webSearchPreferences.settings.value.preferredProvider,
                         webSearchFallbackProvider =
                         webSearchPreferences.settings.value.orderedEnabledProviders.getOrNull(1),

@@ -60,7 +60,9 @@ inference remains device-, driver-, model-, and workload-dependent.
   direct stable page lookup and `wikipedia_on_this_day@1` provides actual
   historical events for a calendar date; both are typed contracts available to
   verified models and widgets. The legacy `wikipedia_search@1` binding remains
-  registered for compatibility.
+  registered for compatibility. Chat and Voice Chat offer online tools only if
+  Android has validated internet access at turn start; local tools and saved
+  settings are unchanged.
 - Opt-in Open-Meteo `weather_forecast@1` supplies bounded current and forecast
   data to eligible models and widgets. Chat and widget enablement are separate;
   calls require an explicit place name and never access device location.

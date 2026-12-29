@@ -305,8 +305,9 @@ internal fun wikipediaOnThisDayApplicationTool(
 fun eligibleModelToolIds(
     registry: ApplicationToolRegistry,
     model: LocalModel?,
+    hasValidatedInternet: Boolean = true,
 ): Set<String> = registry
-    .availableToolIds(ApplicationToolConsumer.Model)
+    .availableToolIds(ApplicationToolConsumer.Model, includeExternalKnowledge = hasValidatedInternet)
     .intersect(model?.toolCapabilities?.toolNames.orEmpty())
 
 internal fun wikipediaApplicationTool(

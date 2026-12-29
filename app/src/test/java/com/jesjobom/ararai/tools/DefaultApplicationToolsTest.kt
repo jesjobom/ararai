@@ -128,6 +128,10 @@ class DefaultApplicationToolsTest {
             toolCapabilities = ModelToolCapabilities(authoringToolNames = setOf(PROPOSE_WIDGET_TOOL_NAME)),
         )
 
+        assertEquals(
+            setOf(CALCULATOR_TOOL_NAME, MEMORY_WRITE_TOOL_NAME),
+            eligibleModelToolIds(registry, allCapable, hasValidatedInternet = false),
+        )
         assertEquals(allCapable.toolCapabilities.toolNames, eligibleModelToolIds(registry, allCapable))
         assertEquals(setOf(CALCULATOR_TOOL_NAME), eligibleModelToolIds(registry, calculatorOnly))
         assertEquals(emptySet<String>(), eligibleModelToolIds(registry, authoringOnly))
